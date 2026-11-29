@@ -92,7 +92,6 @@ jobs:
               'express@5.2.1': { 'body-parser': '2.4.0' },
               multer: '2.5.0',
               tmp: '0.2.7',
-              tar: '7.5.21',
               postcss: '8.5.34',
               next: { postcss: '8.5.34' },
               'inquirer@9.2.15': '9.3.8',
@@ -153,7 +152,6 @@ jobs:
           requireVersion('body-parser', '2.4.0');
           requireVersion('multer', '2.5.0');
           requireVersion('tmp', '0.2.7');
-          requireVersion('tar', '7.5.21');
           requireVersion('postcss', '8.5.34');
           requireVersion('glob', '14.0.6');
           requireVersion('webpack', '5.112.2');
@@ -164,7 +162,7 @@ jobs:
 
           const vulnerablePostcss = entries.filter(([path, value]) =>
             (path === 'node_modules/postcss' || path.endsWith('/node_modules/postcss')) &&
-            !atLeast(value.version, '8.5.23')
+            Boolean(value.version) && !atLeast(value.version, '8.5.23')
           );
           if (vulnerablePostcss.length) {
             for (const [path, value] of vulnerablePostcss) {
@@ -174,8 +172,9 @@ jobs:
           }
           const vulnerableGlob = entries.filter(([path, value]) => {
             const name = path.split('/').pop();
+            if (name !== 'glob' || !value.version) return false;
             const [major, minor, patch] = value.version.split('.').map(Number);
-            return name === 'glob' && major >= 9 &&
+            return major >= 9 &&
               (major < 14 || (major === 14 && (minor < 0 || (minor === 0 && patch <= 1))));
           });
           if (vulnerableGlob.length) {
@@ -268,7 +267,7 @@ jobs:
           const rows = [
             '# Dependency remediation candidate',
             '',
-            'The candidate was produced on the PR branch. Next.js 14 is upgraded to patched Next.js 16.4.6 with React 19.3.1 to align with the current vinext target. Backend runtime, Docker image and CI move to patched Node 24.22.1. bcrypt 6 removes the legacy @mapbox/node-pre-gyp/tar dependency path; body-parser, multer, tar, PostCSS, glob, webpack and other transitive dependencies receive targeted overrides. These are compatibility changes, not routine patch bumps.',
+            'The candidate was produced on the PR branch. Next.js 14 is upgraded to patched Next.js 16.4.6 with React 19.3.1 to align with the current vinext target. Backend runtime, Docker image and CI move to patched Node 24.22.1. bcrypt 6 removes the legacy @mapbox/node-pre-gyp/tar dependency path; body-parser, multer, PostCSS, glob, webpack and other transitive dependencies receive targeted overrides. bcrypt 6 removes the vulnerable legacy tar download chain rather than pinning tar when it is no longer required. These are compatibility changes, not routine patch bumps.',
             '',
             '| Severity | Remaining |',
             '|---|---:|',
