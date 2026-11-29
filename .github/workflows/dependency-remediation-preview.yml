@@ -1,95 +1,313 @@
-name: Dependency remediation preview (no major upgrades)
+name: Dependency remediation candidate (reviewed majors, no force)
 
 on:
   push:
     branches:
       - infra/northflank-cloudflare-neon-upstash
+    paths:
+      - .github/workflows/dependency-remediation-preview.yml
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
+
+concurrency:
+  group: dependency-remediation-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  safe-remediation:
-    name: Apply semver-safe npm audit fixes and validate
+  remediate-and-validate:
+    name: Update dependencies, test, audit and commit verified candidate
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       NEXT_PUBLIC_API_URL: https://api.staging.invalid/api
+      TARGET_BRANCH: infra/northflank-cloudflare-neon-upstash
     steps:
-      - name: Checkout
+      - name: Checkout PR branch
         uses: actions/checkout@v4
+        with:
+          ref: infra/northflank-cloudflare-neon-upstash
+          fetch-depth: 0
 
-      - name: Set up Node.js
+      - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
 
+      - name: Verify branch and baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = "$TARGET_BRANCH"
+          git fetch origin "$TARGET_BRANCH"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$TARGET_BRANCH")"
+          echo "Baseline commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install current locked dependencies
         run: npm ci
 
-      - name: Apply non-forced lockfile fixes only
+      - name: Apply reviewed dependency updates
         shell: bash
         run: |
-          set +e
-          npm audit fix --package-lock-only --no-fund
-          fix_status=$?
-          echo "npm_audit_fix_exit_code=$fix_status" >> "$GITHUB_STEP_SUMMARY"
-          exit 0
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const update = (path, mutate) => {
+            const value = JSON.parse(fs.readFileSync(path, 'utf8'));
+            mutate(value);
+            fs.writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+          };
 
-      - name: Reinstall from updated candidate lockfile
+          for (const path of [
+            'apps/web-admin/package.json',
+            'apps/web-customer/package.json',
+            'apps/web-saas/package.json'
+          ]) {
+            update(path, pkg => {
+              pkg.dependencies.next = '^15.5.29';
+              pkg.dependencies.react = '^19.2.0';
+              pkg.dependencies['react-dom'] = '^19.2.0';
+              pkg.devDependencies['@types/react'] = '^19.2.0';
+              pkg.devDependencies['@types/react-dom'] = '^19.2.0';
+            });
+          }
+
+          update('apps/backend/package.json', pkg => {
+            pkg.dependencies.bcrypt = '^6.0.0';
+          });
+
+          update('packages/database/package.json', pkg => {
+            pkg.devDependencies.bcrypt = '^6.0.0';
+          });
+
+          update('package.json', pkg => {
+            pkg.overrides = {
+              ...(pkg.overrides || {}),
+              'body-parser': '1.20.9',
+              'express@5.2.1': { 'body-parser': '2.4.0' },
+              multer: '2.5.0',
+              tmp: '0.2.6',
+              postcss: '8.5.34',
+              glob: '10.5.0',
+              lodash: '4.18.1',
+              'js-yaml': '4.3.2',
+              webpack: '5.112.2',
+              picomatch: '4.0.7'
+            };
+          });
+          NODE
+
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          set +e
+          npm audit fix --no-fund --no-progress
+          fix_status=$?
+          set -e
+          echo "npm_audit_fix_exit_code=$fix_status" >> "$GITHUB_STEP_SUMMARY"
+          echo "The remediation uses reviewed package changes and npm audit fix without --force." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Reinstall exact candidate lockfile
         run: npm ci
 
-      - name: Build shared package
+      - name: Verify critical package versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ls next react react-dom bcrypt body-parser multer postcss glob tmp --all
+          node <<'NODE'
+          const fs = require('node:fs');
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const required = [
+            ['node_modules/bcrypt', '6.0.0'],
+            ['node_modules/body-parser', '1.20.9'],
+            ['node_modules/express/node_modules/body-parser', '2.4.0'],
+            ['node_modules/multer', '2.5.0'],
+            ['node_modules/tmp', '0.2.6'],
+            ['node_modules/postcss', '8.5.34']
+          ];
+          const missing = required.filter(([path, version]) =>
+            lock.packages?.[path]?.version !== version
+          );
+          if (missing.length) {
+            for (const [path, version] of missing) {
+              console.error(path + ': expected ' + version + ', got ' + (lock.packages?.[path]?.version || 'missing'));
+            }
+            process.exit(1);
+          }
+          for (const app of ['apps/web-admin', 'apps/web-customer', 'apps/web-saas']) {
+            const p = JSON.parse(fs.readFileSync(app + '/package.json', 'utf8'));
+            if (!p.dependencies.next.startsWith('^15.5.29') ||
+                !p.dependencies.react.startsWith('^19.2.0') ||
+                !p.dependencies['react-dom'].startsWith('^19.2.0')) {
+              throw new Error('Unexpected Next/React range in ' + app);
+            }
+          }
+          console.log('Critical dependency versions verified in package-lock.json.');
+          NODE
+
+      - name: Build shared workspace
         run: npm run build --workspace=packages/shared
 
       - name: Generate Prisma Client
         run: npm run db:generate
 
-      - name: Build database package
+      - name: Build database workspace
         run: npm run build --workspace=packages/database
 
-      - name: Run backend unit tests
+      - name: Run Backend unit and security tests
         run: npm run test --workspace=apps/backend -- --runInBand
+
+      - name: Build Backend explicitly
+        run: npm run build --workspace=apps/backend
 
       - name: Build all workspaces
         run: npm run build
 
-      - name: Capture remaining audit report without hiding results
+      - name: Validate vinext compatibility for all web apps
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in apps/web-customer apps/web-admin apps/web-saas; do
+            (cd "$app" && npx --yes vinext check)
+          done
+
+      - name: Validate PowerShell migration scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            'scripts/check-cloudflare-vinext.ps1',
+            'automation/n8n/cloud-migration/Export-LocalWorkflowsForCloud.ps1',
+            'scripts/Test-ServicesPlatformStaging.ps1'
+          )
+          foreach ($scriptPath in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $scriptPath),
+              [ref]$tokens,
+              [ref]$parseErrors
+            )
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List | Out-String | Write-Host
+              exit 1
+            }
+            Write-Host "PowerShell syntax OK: $scriptPath"
+          }
+
+      - name: Capture complete post-remediation audit
+        id: audit
         if: always()
         shell: bash
         run: |
           npm audit --json > dependency-audit-after.json || true
-          node - <<'NODE'
-          const fs = require('fs');
+          node <<'NODE'
+          const fs = require('node:fs');
           const report = JSON.parse(fs.readFileSync('dependency-audit-after.json', 'utf8'));
-          const counts = report.metadata?.vulnerabilities || {};
-          const summary = [
-            '# Dependency remediation preview',
+          const c = report.metadata?.vulnerabilities || {};
+          const counts = {
+            critical: c.critical || 0,
+            high: c.high || 0,
+            moderate: c.moderate || 0,
+            low: c.low || 0,
+            total: c.total || 0
+          };
+          for (const [key, value] of Object.entries(counts)) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
+          }
+          const rows = [
+            '# Dependency remediation candidate',
             '',
-            'This run applies npm audit fix without --force and does not change declared dependency major versions.',
+            'The candidate was produced on the PR branch. Next.js 14 was replaced with the supported Next.js 15.5 maintenance line; bcrypt was upgraded to v6 to remove its legacy node-pre-gyp/tar chain. These are compatibility changes, not routine patch bumps.',
             '',
-            '| Severity | Count |',
+            '| Severity | Remaining |',
             '|---|---:|',
-            '| Critical | ' + (counts.critical || 0) + ' |',
-            '| High | ' + (counts.high || 0) + ' |',
-            '| Moderate | ' + (counts.moderate || 0) + ' |',
-            '| Low | ' + (counts.low || 0) + ' |',
+            '| Critical | ' + counts.critical + ' |',
+            '| High | ' + counts.high + ' |',
+            '| Moderate | ' + counts.moderate + ' |',
+            '| Low | ' + counts.low + ' |',
+            '| Total | ' + counts.total + ' |',
             '',
-            'The attached lockfile is a candidate only. Review its diff and rerun security/tests before committing.'
-          ].join('\n');
-          fs.writeFileSync('dependency-remediation-summary.md', summary);
-          console.log(summary);
+            counts.critical + counts.high === 0
+              ? 'The high/critical audit threshold is clear in this candidate; full PR CI must still pass.'
+              : 'SECURITY GATE BLOCKED: high/critical advisories remain. Do not merge this PR.',
+            '',
+            'Validation steps in this workflow: npm ci, critical package version verification, Prisma generation, database/shared builds, Backend unit/security tests, Backend build, all workspace builds, vinext checks and PowerShell syntax checks.',
+            '',
+            'No production resources, database data, secrets or deployments were changed.'
+          ];
+          fs.writeFileSync('dependency-remediation-summary.md', rows.join('\n') + '\n');
+          console.log(rows.join('\n'));
           NODE
 
-      - name: Upload candidate lockfile and audit report
+      - name: Upload full audit report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dependency-remediation-preview
+          name: dependency-remediation-audit
           path: |
-            package-lock.json
             dependency-audit-after.json
             dependency-remediation-summary.md
-          retention-days: 7
+          retention-days: 14
+
+      - name: Commit and push tested dependency candidate
+        id: commit
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$TARGET_BRANCH"
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$TARGET_BRANCH")" ]; then
+            echo "Refusing to push: the PR branch moved while validation was running."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json \
+            apps/backend/package.json \
+            packages/database/package.json \
+            apps/web-admin/package.json \
+            apps/web-customer/package.json \
+            apps/web-saas/package.json \
+            dependency-remediation-summary.md
+          if git diff --cached --quiet; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "No dependency changes to commit."
+            exit 0
+          fi
+          git commit -m "fix(deps): remediate audited dependency vulnerabilities"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Verified candidate pushed to $TARGET_BRANCH: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dispatch full Staging validation for updated PR branch
+        if: steps.commit.outputs.pushed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/staging-validation.yml/dispatches \
+            -d '{"ref":"infra/northflank-cloudflare-neon-upstash"}'
+          echo "Dispatched full Staging validation against the updated PR branch." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the security gate red when high or critical advisories remain
+        if: always() && steps.audit.outcome == 'success'
+        shell: bash
+        env:
+          CRITICAL: ${{ steps.audit.outputs.critical }}
+          HIGH: ${{ steps.audit.outputs.high }}
+        run: |
+          if [ "${CRITICAL:-0}" -gt 0 ] || [ "${HIGH:-0}" -gt 0 ]; then
+            echo "::error::High or critical npm advisories remain. PR must not be merged."
+            exit 1
+          fi
