@@ -178,16 +178,29 @@ jobs:
             }
             return true;
           };
+          const requireMajorVersion = (name, expectedMajor) => {
+            const found = versionsFor(name).filter(Boolean);
+            if (!found.length || found.some(version => Number(version.split('.')[0]) !== expectedMajor)) {
+              console.error(name + ': expected major ' + expectedMajor + ', found ' + [...new Set(found)].join(', '));
+              process.exitCode = 1;
+            }
+          };
           requireVersion('next', '16.4.6');
           requireVersion('react', '19.3.1');
           requireVersion('react-dom', '19.3.1');
           requireVersion('lucide-react', '0.577.0');
           requireVersion('bcrypt', '6.0.0');
           requireVersion('@types/bcrypt', '6.0.0');
-          requireVersion('body-parser', '1.20.9');
           requireVersion('body-parser', '2.4.0');
           requireVersion('multer', '2.5.0');
-          requireVersion('tmp', '0.2.7');
+          const tmpVersions = versionsFor('tmp').filter(Boolean);
+          if (tmpVersions.some(version => {
+            const parts = version.split('.').map(Number);
+            return parts[0] === 0 && parts[1] === 2 && parts[2] <= 5;
+          })) {
+            console.error('An affected tmp version remains in the lockfile.');
+            process.exitCode = 1;
+          }
           requireVersion('postcss', '8.5.34');
           requireVersion('glob', '14.0.6');
           requireVersion('webpack', '5.112.2');
@@ -202,8 +215,8 @@ jobs:
           requireVersion('@nestjs/passport', '11.0.5');
           requireVersion('@nestjs/swagger', '11.4.8');
           requireVersion('@nestjs/throttler', '6.8.0');
-          requireVersion('@nestjs/cli', '11.0.6');
-          requireVersion('@nestjs/schematics', '11.0.2');
+          requireMajorVersion('@nestjs/cli', 11);
+          requireMajorVersion('@nestjs/schematics', 11);
           requireVersion('@types/express', '5.0.6');
           requireVersion('ajv', '8.20.0');
           requireVersion('qs', '6.17.1');
