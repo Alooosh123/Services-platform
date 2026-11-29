@@ -91,6 +91,8 @@ jobs:
               ...(pkg.overrides || {}),
               'body-parser': '1.20.9',
               'express@5.2.1': { 'body-parser': '2.4.0' },
+              'react': '19.3.1',
+              'react-dom': '19.3.1',
               multer: '2.5.0',
               tmp: '0.2.7',
               postcss: '8.5.34',
@@ -158,8 +160,9 @@ jobs:
           requireVersion('glob', '14.0.6');
           requireVersion('webpack', '5.112.2');
           const mismatchedReactCopies = entries.filter(([path, value]) => {
-            const name = path.split('/').pop();
-            return (name === 'react' || name === 'react-dom') &&
+            const isReact = path === 'node_modules/react' || path.endsWith('/node_modules/react');
+            const isReactDom = path === 'node_modules/react-dom' || path.endsWith('/node_modules/react-dom');
+            return (isReact || isReactDom) &&
               typeof value.version === 'string' && value.version !== '19.3.1';
           });
           if (mismatchedReactCopies.length) {
