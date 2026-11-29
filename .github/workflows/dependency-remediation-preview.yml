@@ -163,7 +163,8 @@ jobs:
           }
 
           const vulnerablePostcss = entries.filter(([path, value]) =>
-            /(^|\\/)node_modules\\/postcss$/.test(path) && !atLeast(value.version, '8.5.23')
+            (path === 'node_modules/postcss' || path.endsWith('/node_modules/postcss')) &&
+            !atLeast(value.version, '8.5.23')
           );
           if (vulnerablePostcss.length) {
             for (const [path, value] of vulnerablePostcss) {
