@@ -77,8 +77,27 @@ jobs:
           }
 
           update('apps/backend/package.json', pkg => {
-            pkg.dependencies.bcrypt = '^6.0.0';
-            pkg.devDependencies['@types/bcrypt'] = '^6.0.0';
+            Object.assign(pkg.dependencies, {
+              '@nestjs/common': '^11.2.12',
+              '@nestjs/config': '^4.0.3',
+              '@nestjs/core': '^11.2.12',
+              '@nestjs/jwt': '^11.0.2',
+              '@nestjs/passport': '^11.0.5',
+              '@nestjs/platform-express': '^11.2.12',
+              '@nestjs/swagger': '^11.4.8',
+              '@nestjs/throttler': '^6.8.0',
+              bcrypt: '^6.0.0',
+              uuid: '11.1.1',
+              rxjs: '7.8.2'
+            });
+            Object.assign(pkg.devDependencies, {
+              '@nestjs/cli': '^11.0.6',
+              '@nestjs/schematics': '^11.0.2',
+              '@nestjs/testing': '^11.2.12',
+              '@types/bcrypt': '^6.0.0',
+              '@types/express': '5.0.6'
+            });
+            delete pkg.devDependencies['@types/uuid'];
           });
 
           update('packages/database/package.json', pkg => {
@@ -99,10 +118,22 @@ jobs:
               next: { postcss: '8.5.34' },
               'inquirer@9.2.15': '9.3.8',
               'glob@10.4.5': '14.0.6',
+              '@nestjs/common': '^11.2.12',
+              '@nestjs/core': '^11.2.12',
+              '@nestjs/platform-express': '^11.2.12',
+              '@nestjs/testing': '^11.2.12',
+              '@nestjs/cli': {
+                glob: {
+                  '.': '14.0.6',
+                  minimatch: '11.0.9'
+                }
+              },
               lodash: '4.18.1',
               'js-yaml@4.1.0': '4.3.2',
               webpack: '5.112.2',
-              'picomatch@4.0.1': '4.0.7'
+              'picomatch@4.0.1': '4.0.7',
+              ajv: '8.20.0',
+              qs: '6.17.1'
             };
           });
           NODE
@@ -147,19 +178,49 @@ jobs:
             }
             return true;
           };
+          const requireMajorVersion = (name, expectedMajor) => {
+            const found = versionsFor(name).filter(Boolean);
+            if (!found.length || found.some(version => Number(version.split('.')[0]) !== expectedMajor)) {
+              console.error(name + ': expected major ' + expectedMajor + ', found ' + [...new Set(found)].join(', '));
+              process.exitCode = 1;
+            }
+          };
           requireVersion('next', '16.4.6');
           requireVersion('react', '19.3.1');
           requireVersion('react-dom', '19.3.1');
           requireVersion('lucide-react', '0.577.0');
           requireVersion('bcrypt', '6.0.0');
           requireVersion('@types/bcrypt', '6.0.0');
-          requireVersion('body-parser', '1.20.9');
           requireVersion('body-parser', '2.4.0');
           requireVersion('multer', '2.5.0');
-          requireVersion('tmp', '0.2.7');
+          const tmpVersions = versionsFor('tmp').filter(Boolean);
+          if (tmpVersions.some(version => {
+            const parts = version.split('.').map(Number);
+            return parts[0] === 0 && parts[1] === 2 && parts[2] <= 5;
+          })) {
+            console.error('An affected tmp version remains in the lockfile.');
+            process.exitCode = 1;
+          }
           requireVersion('postcss', '8.5.34');
           requireVersion('glob', '14.0.6');
           requireVersion('webpack', '5.112.2');
+          requireVersion('@nestjs/common', '11.2.12');
+          requireVersion('@nestjs/core', '11.2.12');
+          requireVersion('@nestjs/platform-express', '11.2.12');
+          requireVersion('@nestjs/testing', '11.2.12');
+          requireVersion('@nestjs/config', '4.0.4');
+          requireVersion('rxjs', '7.8.2');
+          requireVersion('minimatch', '11.0.9');
+          requireVersion('@nestjs/jwt', '11.0.2');
+          requireVersion('@nestjs/passport', '11.0.5');
+          requireVersion('@nestjs/swagger', '11.4.8');
+          requireVersion('@nestjs/throttler', '6.8.0');
+          requireMajorVersion('@nestjs/cli', 11);
+          requireMajorVersion('@nestjs/schematics', 11);
+          requireVersion('@types/express', '5.0.6');
+          requireVersion('ajv', '8.20.0');
+          requireVersion('qs', '6.17.1');
+          requireVersion('uuid', '11.1.1');
           const mismatchedReactCopies = entries.filter(([path, value]) => {
             const isReact = path === 'node_modules/react' || path.endsWith('/node_modules/react');
             const isReactDom = path === 'node_modules/react-dom' || path.endsWith('/node_modules/react-dom');
@@ -175,7 +236,7 @@ jobs:
           for (const app of ['apps/web-admin', 'apps/web-customer', 'apps/web-saas']) {
             for (const name of ['react', 'react-dom']) {
               const path = app + '/node_modules/' + name;
-              const value = lock.packages[path];
+              const value = lock.packages[path] || lock.packages['node_modules/' + name];
               if (!value || value.version !== '19.3.1') {
                 console.error(path + ': expected direct runtime version 19.3.1, found ' + (value?.version || 'missing'));
                 process.exitCode = 1;
@@ -294,7 +355,7 @@ jobs:
           const rows = [
             '# Dependency remediation candidate',
             '',
-            'The candidate was produced on the PR branch. Next.js 14 is upgraded to patched Next.js 16.4.6 with React 19.3.1 to align with the current vinext target. Backend runtime, Docker image and CI move to patched Node 24.22.1. bcrypt 6 removes the legacy @mapbox/node-pre-gyp/tar dependency path; body-parser, multer, PostCSS, glob, webpack and other transitive dependencies receive targeted overrides. bcrypt 6 removes the vulnerable legacy tar download chain rather than pinning tar when it is no longer required. These are compatibility changes, not routine patch bumps.',
+            'The candidate updates the existing web apps to Next.js 16.4.6 with React 19.3.1 for the current vinext target, uses patched Node 24.22.1 for CI and the Backend container, moves the existing NestJS 10 backend packages together to the compatible NestJS 11.2.12 line with matching Config/JWT/Passport/Swagger/Throttler packages, and moves the adapter to Express 5. The Backend explicitly selects the extended query parser to preserve the previous Express 4 query parsing behavior. bcrypt 6 removes the legacy @mapbox/node-pre-gyp/tar chain; uuid 11.1.1, ajv 8.20.0, qs 6.17.1, body-parser, multer, PostCSS, glob, webpack and other transitive dependencies are updated through reviewed manifests and scoped overrides. These are compatibility changes requiring full regression validation.',
             '',
             '| Severity | Remaining |',
             '|---|---:|',

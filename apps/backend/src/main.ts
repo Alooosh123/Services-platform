@@ -134,6 +134,10 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
+  // Nest 11 uses Express 5, whose default query parser is "simple".
+  // Keep the previous Express 4 extended parsing behavior for backwards compatibility.
+  app.getHttpAdapter().getInstance().set('query parser', 'extended');
+
   const apiPrefix = process.env.API_PREFIX || 'api';
   app.setGlobalPrefix(apiPrefix);
 
