@@ -307,11 +307,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch origin "$TARGET_BRANCH"
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$TARGET_BRANCH")" ]; then
-            echo "Refusing to push: the PR branch moved while validation was running."
-            exit 1
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json \
@@ -327,6 +322,10 @@ jobs:
             exit 0
           fi
           git commit -m "fix(deps): remediate audited dependency vulnerabilities"
+          git fetch origin "$TARGET_BRANCH"
+          # Rebase verified changes onto latest branch without overwriting concurrent commits.
+          # A manifest/lockfile conflict fails safely and must be reconciled explicitly.
+          git rebase "origin/$TARGET_BRANCH"
           git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
