@@ -89,8 +89,10 @@ jobs:
               'body-parser': '1.20.9',
               'express@5.2.1': { 'body-parser': '2.4.0' },
               multer: '2.5.0',
-              tmp: '0.2.6',
+              tmp: '0.2.7',
               postcss: '8.5.34',
+              next: { postcss: '8.5.34' },
+              'inquirer@9.2.15': '9.3.8',
               glob: '10.5.0',
               lodash: '4.18.1',
               'js-yaml': '4.3.2',
@@ -119,23 +121,35 @@ jobs:
           node <<'NODE'
           const fs = require('node:fs');
           const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-          const required = [
-            ['node_modules/bcrypt', '6.0.0'],
-            ['node_modules/body-parser', '1.20.9'],
-            ['node_modules/express/node_modules/body-parser', '2.4.0'],
-            ['node_modules/multer', '2.5.0'],
-            ['node_modules/tmp', '0.2.6'],
-            ['node_modules/postcss', '8.5.34']
-          ];
-          const missing = required.filter(([path, version]) =>
-            lock.packages?.[path]?.version !== version
-          );
-          if (missing.length) {
-            for (const [path, version] of missing) {
-              console.error(path + ': expected ' + version + ', got ' + (lock.packages?.[path]?.version || 'missing'));
+          const entries = Object.entries(lock.packages || {});
+          const versionsFor = name => entries
+            .filter(([path]) => path.endsWith('/node_modules/' + name) || path === 'node_modules/' + name)
+            .map(([, value]) => value.version);
+          const requireVersion = (name, expected) => {
+            const found = versionsFor(name);
+            if (!found.includes(expected)) {
+              console.error(name + ': expected version ' + expected + ', found ' + [...new Set(found)].join(', '));
+              process.exitCode = 1;
             }
-            process.exit(1);
+          };
+          requireVersion('bcrypt', '6.0.0');
+          requireVersion('body-parser', '1.20.9');
+          requireVersion('body-parser', '2.4.0');
+          requireVersion('multer', '2.5.0');
+          requireVersion('tmp', '0.2.7');
+          requireVersion('postcss', '8.5.34');
+
+          const vulnerableNextPostcss = entries.filter(([path, value]) =>
+            /apps\\/web-(admin|customer|saas)\\/node_modules\\/next\\/node_modules\\/postcss$/.test(path) &&
+            value.version < '8.5.23'
+          );
+          if (vulnerableNextPostcss.length) {
+            for (const [path, value] of vulnerableNextPostcss) {
+              console.error(path + ': vulnerable nested PostCSS ' + value.version);
+            }
+            process.exitCode = 1;
           }
+          if (process.exitCode) process.exit(process.exitCode);
           for (const app of ['apps/web-admin', 'apps/web-customer', 'apps/web-saas']) {
             const p = JSON.parse(fs.readFileSync(app + '/package.json', 'utf8'));
             if (!p.dependencies.next.startsWith('^15.5.29') ||
@@ -219,7 +233,7 @@ jobs:
           const rows = [
             '# Dependency remediation candidate',
             '',
-            'The candidate was produced on the PR branch. Next.js 14 was replaced with the supported Next.js 15.5 maintenance line; bcrypt was upgraded to v6 to remove its legacy node-pre-gyp/tar chain. These are compatibility changes, not routine patch bumps.',
+            'The candidate was produced on the PR branch. Next.js 14 was upgraded to the Next.js 15.5 maintenance line with React 19; nested PostCSS is explicitly patched. bcrypt was upgraded to v6 to remove its legacy node-pre-gyp/tar chain. These are compatibility changes, not routine patch bumps.',
             '',
             '| Severity | Remaining |',
             '|---|---:|',
