@@ -114,6 +114,7 @@ jobs:
           set -e
           echo "npm_audit_fix_exit_code=$fix_status" >> "$GITHUB_STEP_SUMMARY"
           echo "The remediation uses reviewed package changes and npm audit fix without --force." >> "$GITHUB_STEP_SUMMARY"
+          npm dedupe --package-lock-only --no-audit --no-fund
 
       - name: Reinstall exact candidate lockfile
         run: npm ci
@@ -170,6 +171,16 @@ jobs:
               console.error(path + ': unexpected React package version ' + value.version);
             }
             process.exitCode = 1;
+          }
+          for (const app of ['apps/web-admin', 'apps/web-customer', 'apps/web-saas']) {
+            for (const name of ['react', 'react-dom']) {
+              const path = app + '/node_modules/' + name;
+              const value = lock.packages[path];
+              if (!value || value.version !== '19.3.1') {
+                console.error(path + ': expected direct runtime version 19.3.1, found ' + (value?.version || 'missing'));
+                process.exitCode = 1;
+              }
+            }
           }
           if (lock.packages['node_modules/@mapbox/node-pre-gyp']) {
             console.error('Legacy bcrypt dependency @mapbox/node-pre-gyp is still installed.');
