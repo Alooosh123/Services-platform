@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main, develop]
 
+# Reserved placeholder used only for production-mode frontend compilation in CI.
+# Real deployment environments must supply their actual HTTPS API hostname.
+env:
+  NEXT_PUBLIC_API_URL: https://api.staging.invalid/api
+
 jobs:
   quality-gate:
     name: Lint, Types & Security Audit
@@ -13,10 +18,10 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24.22.1
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24.22.1
           cache: 'npm'
       - name: Install Monorepo Dependencies
         run: npm ci
@@ -25,7 +30,7 @@ jobs:
       - name: Monorepo Type Check
         run: npm run build --workspace=packages/shared && npm run build --workspace=packages/database
       - name: Security Vulnerability Audit
-        run: npm audit --audit-level=high || true
+        run: npm audit --audit-level=high
 
   automated-tests:
     name: Backend Unit, Security & Stress Tests
@@ -56,6 +61,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: "postgresql://postgres:postgrespassword@localhost:5432/digital_topup_test_db?schema=public"
+      DIRECT_URL: "postgresql://postgres:postgrespassword@localhost:5432/digital_topup_test_db?schema=public"
       REDIS_URL: "redis://localhost:6379"
       JWT_SECRET: "test-jwt-access-token-secret-for-ci-pipeline-minimum-32-chars-long"
       JWT_REFRESH_SECRET: "test-jwt-refresh-token-secret-for-ci-pipeline-minimum-32-chars-long"
@@ -63,10 +69,10 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24.22.1
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24.22.1
           cache: 'npm'
       - name: Install Dependencies
         run: npm ci
@@ -89,13 +95,14 @@ jobs:
     needs: quality-gate
     env:
       DATABASE_URL: "postgresql://postgres:ci-only-not-used@localhost:5432/digital_topup_test_db?schema=public"
+      DIRECT_URL: "postgresql://postgres:ci-only-not-used@localhost:5432/digital_topup_test_db?schema=public"
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24.22.1
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24.22.1
           cache: 'npm'
       - name: Install Dependencies
         run: npm ci
@@ -108,13 +115,14 @@ jobs:
     needs: [automated-tests, migration-dryrun]
     env:
       DATABASE_URL: "postgresql://postgres:ci-only-not-used@localhost:5432/digital_topup_test_db?schema=public"
+      DIRECT_URL: "postgresql://postgres:ci-only-not-used@localhost:5432/digital_topup_test_db?schema=public"
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24.22.1
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24.22.1
           cache: 'npm'
       - name: Install Dependencies
         run: npm ci
