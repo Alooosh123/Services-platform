@@ -139,8 +139,9 @@ jobs:
           requireVersion('tmp', '0.2.7');
           requireVersion('postcss', '8.5.34');
 
+          const nextApps = ['apps/web-admin', 'apps/web-customer', 'apps/web-saas'];
           const vulnerableNextPostcss = entries.filter(([path, value]) =>
-            /apps\\/web-(admin|customer|saas)\\/node_modules\\/next\\/node_modules\\/postcss$/.test(path) &&
+            nextApps.some(app => path === app + '/node_modules/next/node_modules/postcss') &&
             value.version < '8.5.23'
           );
           if (vulnerableNextPostcss.length) {
