@@ -31,10 +31,10 @@ jobs:
           ref: infra/northflank-cloudflare-neon-upstash
           fetch-depth: 0
 
-      - name: Set up Node.js 20
+      - name: Set up patched Node.js 24.22.1
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24.22.1
           cache: npm
 
       - name: Verify branch and baseline
@@ -68,19 +68,21 @@ jobs:
           ]) {
             update(path, pkg => {
               pkg.dependencies.next = '^16.4.6';
-              pkg.dependencies.react = '^19.2.0';
-              pkg.dependencies['react-dom'] = '^19.2.0';
-              pkg.devDependencies['@types/react'] = '^19.2.0';
-              pkg.devDependencies['@types/react-dom'] = '^19.2.0';
+              pkg.dependencies.react = '^19.3.1';
+              pkg.dependencies['react-dom'] = '^19.3.1';
+              pkg.devDependencies['@types/react'] = '^19.3.3';
+              pkg.devDependencies['@types/react-dom'] = '^19.3.0';
             });
           }
 
           update('apps/backend/package.json', pkg => {
             pkg.dependencies.bcrypt = '^6.0.0';
+            pkg.devDependencies['@types/bcrypt'] = '^6.0.0';
           });
 
           update('packages/database/package.json', pkg => {
             pkg.devDependencies.bcrypt = '^6.0.0';
+            pkg.devDependencies['@types/bcrypt'] = '^6.0.0';
           });
 
           update('package.json', pkg => {
@@ -90,13 +92,15 @@ jobs:
               'express@5.2.1': { 'body-parser': '2.4.0' },
               multer: '2.5.0',
               tmp: '0.2.7',
+              tar: '7.5.21',
               postcss: '8.5.34',
+              next: { postcss: '8.5.34' },
               'inquirer@9.2.15': '9.3.8',
-              glob: '10.5.0',
+              'glob@10.4.5': '14.0.6',
               lodash: '4.18.1',
-              'js-yaml': '4.3.2',
+              'js-yaml@4.1.0': '4.3.2',
               webpack: '5.112.2',
-              picomatch: '4.0.7'
+              'picomatch@4.0.1': '4.0.7'
             };
           });
           NODE
@@ -131,22 +135,51 @@ jobs:
               process.exitCode = 1;
             }
           };
+          const atLeast = (actual, minimum) => {
+            const a = actual.split('.').map(Number);
+            const b = minimum.split('.').map(Number);
+            for (let i = 0; i < Math.max(a.length, b.length); i++) {
+              const av = a[i] || 0, bv = b[i] || 0;
+              if (av !== bv) return av > bv;
+            }
+            return true;
+          };
           requireVersion('next', '16.4.6');
+          requireVersion('react', '19.3.1');
+          requireVersion('react-dom', '19.3.1');
           requireVersion('bcrypt', '6.0.0');
+          requireVersion('@types/bcrypt', '6.0.0');
           requireVersion('body-parser', '1.20.9');
           requireVersion('body-parser', '2.4.0');
           requireVersion('multer', '2.5.0');
           requireVersion('tmp', '0.2.7');
+          requireVersion('tar', '7.5.21');
           requireVersion('postcss', '8.5.34');
+          requireVersion('glob', '14.0.6');
+          requireVersion('webpack', '5.112.2');
+          if (lock.packages['node_modules/@mapbox/node-pre-gyp']) {
+            console.error('Legacy bcrypt dependency @mapbox/node-pre-gyp is still installed.');
+            process.exitCode = 1;
+          }
 
-          const nextApps = ['apps/web-admin', 'apps/web-customer', 'apps/web-saas'];
-          const vulnerableNextPostcss = entries.filter(([path, value]) =>
-            nextApps.some(app => path === app + '/node_modules/next/node_modules/postcss') &&
-            value.version < '8.5.23'
+          const vulnerablePostcss = entries.filter(([path, value]) =>
+            /(^|\\/)node_modules\\/postcss$/.test(path) && !atLeast(value.version, '8.5.23')
           );
-          if (vulnerableNextPostcss.length) {
-            for (const [path, value] of vulnerableNextPostcss) {
-              console.error(path + ': vulnerable nested PostCSS ' + value.version);
+          if (vulnerablePostcss.length) {
+            for (const [path, value] of vulnerablePostcss) {
+              console.error(path + ': vulnerable PostCSS ' + value.version);
+            }
+            process.exitCode = 1;
+          }
+          const vulnerableGlob = entries.filter(([path, value]) => {
+            const name = path.split('/').pop();
+            const [major, minor, patch] = value.version.split('.').map(Number);
+            return name === 'glob' && major >= 9 &&
+              (major < 14 || (major === 14 && (minor < 0 || (minor === 0 && patch <= 1))));
+          });
+          if (vulnerableGlob.length) {
+            for (const [path, value] of vulnerableGlob) {
+              console.error(path + ': vulnerable glob ' + value.version);
             }
             process.exitCode = 1;
           }
@@ -154,8 +187,8 @@ jobs:
           for (const app of ['apps/web-admin', 'apps/web-customer', 'apps/web-saas']) {
             const p = JSON.parse(fs.readFileSync(app + '/package.json', 'utf8'));
             if (!p.dependencies.next.startsWith('^16.4.6') ||
-                !p.dependencies.react.startsWith('^19.2.0') ||
-                !p.dependencies['react-dom'].startsWith('^19.2.0')) {
+                !p.dependencies.react.startsWith('^19.3.1') ||
+                !p.dependencies['react-dom'].startsWith('^19.3.1')) {
               throw new Error('Unexpected Next/React range in ' + app);
             }
           }
@@ -234,7 +267,7 @@ jobs:
           const rows = [
             '# Dependency remediation candidate',
             '',
-            'The candidate was produced on the PR branch. Next.js 14 was upgraded to Next.js 16.4.6 with React 19. This removes the Next 15 bundled PostCSS version that remains vulnerable despite the scoped override. bcrypt was upgraded to v6 to remove its legacy node-pre-gyp/tar chain. These are compatibility changes, not routine patch bumps.',
+            'The candidate was produced on the PR branch. Next.js 14 is upgraded to patched Next.js 16.4.6 with React 19.3.1 to align with the current vinext target. Backend runtime, Docker image and CI move to patched Node 24.22.1. bcrypt 6 removes the legacy @mapbox/node-pre-gyp/tar dependency path; body-parser, multer, tar, PostCSS, glob, webpack and other transitive dependencies receive targeted overrides. These are compatibility changes, not routine patch bumps.',
             '',
             '| Severity | Remaining |',
             '|---|---:|',
