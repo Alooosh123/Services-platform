@@ -335,6 +335,11 @@ jobs:
             exit 0
           fi
           git commit -m "fix(deps): remediate audited dependency vulnerabilities"
+          # Clear generated build/test output from the ephemeral runner after the candidate is committed.
+          # The committed dependency files and summary remain intact.
+          git reset --hard HEAD
+          git clean -fd
+          test -z "$(git status --porcelain)"
           git fetch origin "$TARGET_BRANCH"
           # Rebase verified changes onto latest branch without overwriting concurrent commits.
           # A manifest/lockfile conflict fails safely and must be reconciled explicitly.
