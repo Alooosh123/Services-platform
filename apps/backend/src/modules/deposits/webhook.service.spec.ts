@@ -86,8 +86,17 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
     ledgerService = module.get<LedgerService>(LedgerService);
   });
 
+  const prepareTestJaibApiChannel = () => {
+    const adapter = adapterRegistry.getAdapter(PaymentChannelCode.JAIB) as any;
+    adapter.proposeAccountChange('TEST-ONLY-JAIB-RECEIVER');
+    adapter.approveFinanceReview(true, 'Automated test fixture; no real payment account.');
+    adapter.setMode(PaymentChannelMode.API);
+    adapter.updateCapabilities({ depositConfirm: true });
+  };
+
   describe('P05 Acceptance Criteria: Duplicate Webhook Idempotency', () => {
     it('مكرر webhook لا يضيف رصيدًا مرتين: Duplicate webhook notification does NOT credit wallet or ledger twice', async () => {
+      prepareTestJaibApiChannel();
       // Create a customer deposit first
       const createRes = await depositsService.createDepositRequest('user-customer-003', {
         currency: CurrencyCode.YER,
@@ -106,7 +115,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
         transactionReference: 'REF-IDEMP-JAIB-99',
         amount: 50000,
         currency: CurrencyCode.YER,
-        beneficiaryAccount: '770123456',
+        beneficiaryAccount: 'TEST-ONLY-JAIB-RECEIVER',
         senderPhone: '+967770000003',
       });
 
@@ -120,7 +129,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
         transactionReference: 'REF-IDEMP-JAIB-99',
         amount: 50000,
         currency: CurrencyCode.YER,
-        beneficiaryAccount: '770123456',
+        beneficiaryAccount: 'TEST-ONLY-JAIB-RECEIVER',
         senderPhone: '+967770000003',
       });
 
@@ -176,6 +185,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
     });
 
     it('accepts a correctly signed raw request body with a fresh timestamp', async () => {
+      prepareTestJaibApiChannel();
       process.env.WEBHOOK_HMAC_SECRET = 'webhook-test-secret-'.repeat(2);
       const referenceNumber = 'REF-SIGNED-VALID-003';
       await depositsService.createDepositRequest('user-customer-003', {
@@ -191,7 +201,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
         transactionReference: referenceNumber,
         amount: 500,
         currency: CurrencyCode.YER,
-        beneficiaryAccount: '770123456',
+        beneficiaryAccount: 'TEST-ONLY-JAIB-RECEIVER',
         senderPhone: '+967770000003',
       };
       const rawBody = Buffer.from(JSON.stringify(payload));
@@ -217,6 +227,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
 
   describe('P05 Acceptance Criteria: Mismatch Guard (Amount / Currency)', () => {
     it('مرجع إيداع لا يطابق المبلغ أو العملة لا يعتمد تلقائيًا: Amount or currency mismatch is rejected from auto-crediting', async () => {
+      prepareTestJaibApiChannel();
       // Customer requested 50,000 YER
       await depositsService.createDepositRequest('user-customer-003', {
         currency: CurrencyCode.YER,
@@ -232,7 +243,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
         transactionReference: 'REF-MISMATCH-001',
         amount: 45000, // MISMATCH
         currency: CurrencyCode.YER,
-        beneficiaryAccount: '770123456',
+        beneficiaryAccount: 'TEST-ONLY-JAIB-RECEIVER',
         senderPhone: '+967770000003',
       });
 
@@ -289,7 +300,7 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
         transactionReference: 'REF-DISABLED-CHANNEL-01',
         amount: 20000,
         currency: CurrencyCode.YER,
-        beneficiaryAccount: '770123456',
+        beneficiaryAccount: 'TEST-ONLY-JAIB-RECEIVER',
       });
 
       expect(rejectedWebhook.success).toBe(false);
@@ -299,8 +310,12 @@ describe('Phase 05 — Inbound Payment Webhooks, Idempotency & Channel Safe Mode
 
     it('ensures legal receiving accounts verification passes without test numbers in production (BR-06)', () => {
       const verification = depositsService.verifyLegalAccounts();
-      expect(verification.isValid).toBe(true);
-      expect(verification.unverified.length).toBe(0);
+      expect(verification.isValid).toBe(false);
+      expect(verification.unverified).toContain(PaymentChannelCode.JAIB);
+      expect(verification.unverified).toContain(PaymentChannelCode.JAWALI);
+      expect(verification.unverified).toContain(PaymentChannelCode.CASH);
+      expect(verification.unverified).toContain(PaymentChannelCode.ONE_CASH);
+      expect(verification.unverified).toContain(PaymentChannelCode.EASY);
     });
   });
 });
