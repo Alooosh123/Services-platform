@@ -336,7 +336,11 @@ export class OwnerEarningsService {
     userId: string,
     dto: OwnerPayoutRequestDto,
   ): Promise<{
-    this.assertPersistentOwnerPayoutWorkflowAvailable(); success: boolean; payout: InMemoryOwnerPayout; message: string }> {
+    success: boolean;
+    payout: InMemoryOwnerPayout;
+    message: string;
+  }> {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     // A. Idempotency Check (AT-18)
     if (!dto.idempotencyKey || dto.idempotencyKey.trim().length === 0) {
       throw new BadRequestException('مفتاح عدم التكرار (idempotencyKey) مطلوب إجبارياً');
