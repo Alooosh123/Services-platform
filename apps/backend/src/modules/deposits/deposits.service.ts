@@ -819,7 +819,6 @@ export class DepositsService {
     const channelInfo = adapter.getInfo();
     let approvedReceiverAccount = channelInfo.accountNumber;
     let mayAutoCredit =
-      channelInfo.verificationStatus === ChannelVerificationStatus.VERIFIED &&
       channelInfo.isVerifiedLegal === true &&
       channelInfo.mode === PaymentChannelMode.API &&
       channelInfo.capabilities?.depositConfirm === true &&
