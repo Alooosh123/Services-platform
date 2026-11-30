@@ -56,10 +56,8 @@ npm run db:push
 npm run db:seed
 ```
 
-> **حسابات التجربة الأولية المنشأة تلقائيًا:**
-> * **المدير العام (Super Admin):** `admin@digitaltopup.com` | كلمة المرور: `Admin@123456`
-> * **المدير المالي (Finance Officer):** `finance@digitaltopup.com` | كلمة المرور: `Finance@123456`
-> * **العميل التجريبي (Customer):** `customer@gmail.com` | كلمة المرور: `Customer@123456` (رصيد محفظة: $100.00)
+> لا ينشئ Seed حسابات بكلمات مرور افتراضية. عيّن محلياً `SEED_SUPER_ADMIN_EMAIL` و`SEED_SUPER_ADMIN_PASSWORD` و`SEED_FINANCE_PASSWORD` و`SEED_CUSTOMER_PASSWORD` في ملف `.env` قبل التشغيل الأول. يجب أن تكون كلمات المرور فريدة وخاصة ولا تقل عن 20 حرفاً. لا تشغّل Seed في الإنتاج ولا تستخدم أرقام استقبال تجريبية لتحويل أموال حقيقية.
+
 
 ### الخطوة 3: تشغيل الخدمات
 ```bash
