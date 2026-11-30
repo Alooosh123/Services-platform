@@ -12,7 +12,7 @@ import {
   EasyPaymentAdapter,
 } from './adapters/yemen-payment.adapters';
 import { CurrencyCode, PaymentChannelCode, DepositStatus } from '@digital-topup/shared';
-import { ConflictException, BadRequestException } from '@nestjs/common';
+import { ConflictException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { HmacSignatureService } from '../../security/hmac-signature.service';
 
 describe('DepositsService (Phase 2)', () => {
@@ -137,6 +137,21 @@ describe('DepositsService (Phase 2)', () => {
       PaymentChannelCode.EASY,
     ];
     expect(channels.filter((channel) => externalWalletCodes.includes(channel.code))).toHaveLength(0);
+  });
+
+  it('fails closed for in-memory payment-channel management in production', () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      expect(() => service.createDynamicChannel({} as any)).toThrow(ServiceUnavailableException);
+      expect(() => service.proposeChannelAccountChange(PaymentChannelCode.JAIB, 'TEST-RECEIVER-001')).toThrow(ServiceUnavailableException);
+      expect(() => service.approveChannelFinanceReview('finance-user', PaymentChannelCode.JAIB, { approved: true })).toThrow(ServiceUnavailableException);
+      expect(() => service.switchChannelMode(PaymentChannelCode.JAIB, 'MANUAL' as any)).toThrow(ServiceUnavailableException);
+      expect(() => service.triggerChannelKillSwitch('owner-user', PaymentChannelCode.JAIB, 'unit test')).toThrow(ServiceUnavailableException);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
   });
 
   it('should create deposit request in PENDING status without crediting wallet', async () => {
