@@ -146,6 +146,25 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
   });
 
   describe('SG-02: Authentic RFC 6238 TOTP, Anti-Replay & Rate Limiting', () => {
+    it('should reject the legacy local MFA bypass when a user has no TOTP secret outside development', async () => {
+      const previousSecret = testAdmin.twoFactorSecret;
+      testAdmin.twoFactorSecret = null;
+      const tempToken = 'mock-jwt-' + JSON.stringify({
+        sub: 'unit-test-admin',
+        purpose: 'mfa_pending',
+        role: 'SUPER_ADMIN',
+        jti: 'test-no-totp-bypass',
+      });
+
+      try {
+        await expect(
+          authService.verifyAdminMfa({ tempToken, code: '123456' }),
+        ).rejects.toThrow('لم يتم إعداد المصادقة الثنائية (MFA)');
+      } finally {
+        testAdmin.twoFactorSecret = previousSecret;
+      }
+    });
+
     it('should reject static MFA code 123456 when user has TOTP secret configured', async () => {
       const tempToken = 'mock-jwt-' + JSON.stringify({
         sub: 'unit-test-admin',
