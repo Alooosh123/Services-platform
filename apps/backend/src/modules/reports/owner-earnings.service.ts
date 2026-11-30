@@ -71,8 +71,16 @@ export class OwnerEarningsService {
   private memoryPayouts: Map<string, InMemoryOwnerPayout> = new Map();
   private memoryWallets: Map<string, InMemoryEarningsWallet> = new Map();
 
-  // Mock / default TOTP secret for Owner user in test mode
-  private defaultTotpSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+  private get defaultTotpSecret(): string {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new ServiceUnavailableException('Test-only TOTP material is not available outside automated tests.');
+    }
+    const secret = process.env.OWNER_EARNINGS_TEST_TOTP_SECRET;
+    if (!secret || secret.trim().length < 32) {
+      throw new ServiceUnavailableException('OWNER_EARNINGS_TEST_TOTP_SECRET must be supplied by the isolated test runner.');
+    }
+    return secret;
+  }
 
   constructor(
     private prisma: PrismaService,
