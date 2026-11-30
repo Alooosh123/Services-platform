@@ -192,6 +192,8 @@ export class DepositsService {
         where: {
           isActive: true,
           verificationStatus: ChannelVerificationStatus.VERIFIED,
+          verifiedByFinanceUserId: { not: null },
+          verifiedAt: { not: null },
           mode: { notIn: [PaymentChannelMode.DISABLED, PaymentChannelMode.BLOCKED_EXTERNAL] },
         },
       });
@@ -209,7 +211,7 @@ export class DepositsService {
           maxAmount: Number(c.maxAmount),
           isActive: c.isActive,
           mode: c.mode as PaymentChannelMode,
-          isVerifiedLegal: c.verificationStatus === ChannelVerificationStatus.VERIFIED,
+          isVerifiedLegal: c.verificationStatus === ChannelVerificationStatus.VERIFIED && !!c.verifiedByFinanceUserId && !!c.verifiedAt,
         }));
       }
       if (process.env.NODE_ENV === 'production') {
