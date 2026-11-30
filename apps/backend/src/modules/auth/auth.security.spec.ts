@@ -14,7 +14,7 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
 
   const TEST_ADMIN_EMAIL = 'admin@unit.test';
   const TEST_ADMIN_PASSWORD = 'unit-test-only-super-admin-password-2026';
-  const TEST_ADMIN_TOTP_SECRET = TEST_ADMIN_TOTP_SECRET;
+  const TEST_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
   const TEST_FINANCE_TOTP_SECRET = 'KRSXG5CTMVRXEZLUKRSXEZLUKRSXEZLU';
   let testAdmin: any;
   let testFinance: any;
