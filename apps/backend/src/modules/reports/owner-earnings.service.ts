@@ -88,12 +88,12 @@ export class OwnerEarningsService {
     const b1: InMemoryBeneficiary = {
       id: 'ben-owner-001',
       userId: 'user-owner-001',
-      beneficiaryName: 'حساب إدارة المنصة - بنك الكريمي',
+      beneficiaryName: 'TEST-ONLY owner payout fixture',
       channelCode: PaymentChannelCode.JAIB,
-      accountNumber: '770123456',
+      accountNumber: 'TEST-ONLY-NOT-A-RECEIVER',
       verificationStatus: BeneficiaryVerificationStatus.VERIFIED,
       financeApprovedBy: 'finance-officer-01',
-      notes: 'حساب أرباح معتمد رسمي',
+      notes: 'Automated test fixture only; never a real beneficiary account.',
       createdAt: new Date(),
     };
     this.memoryBeneficiaries.set(b1.id, b1);
