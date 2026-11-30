@@ -175,7 +175,7 @@ export class ReportsController {
   @Roles(UserRole.OWNER, UserRole.FINANCE_MANAGER, UserRole.AUDITOR)
   @ApiOperation({ summary: 'List owner payout requests and approval history' })
   async listOwnerPayouts(@Request() req: any) {
-    const userId = req.user?.role === UserRole.OWNER ? req.user?.id : undefined;
+    const userId = req.user?.role === UserRole.OWNER ? this.requireAuthenticatedUserId(req) : undefined;
     return this.ownerEarningsService.listOwnerPayouts(userId);
   }
 
