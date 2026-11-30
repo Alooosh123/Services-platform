@@ -88,6 +88,15 @@ async function main() {
     return;
   }
 
+  // Validate all development credentials before writing or deleting seed data.
+  const adminEmail = process.env.SEED_SUPER_ADMIN_EMAIL?.trim();
+  if (!adminEmail) {
+    throw new Error('Set SEED_SUPER_ADMIN_EMAIL before running the development seed.');
+  }
+  const adminPasswordHash = await bcrypt.hash(requireSeedPassword('SEED_SUPER_ADMIN_PASSWORD'), 10);
+  const financePasswordHash = await bcrypt.hash(requireSeedPassword('SEED_FINANCE_PASSWORD'), 10);
+  const customerPasswordHash = await bcrypt.hash(requireSeedPassword('SEED_CUSTOMER_PASSWORD'), 10);
+
   if (resetSeedData) {
     console.warn('RESET_DATABASE_SEED=true: deleting existing development seed data.');
     await prisma.auditLog.deleteMany();
@@ -439,13 +448,6 @@ async function main() {
 
   // 6. Seed Users with Multi-Currency Wallets
   console.log('Seeding Users and Wallets...');
-  const adminEmail = process.env.SEED_SUPER_ADMIN_EMAIL?.trim();
-  if (!adminEmail) {
-    throw new Error('Set SEED_SUPER_ADMIN_EMAIL before running the development seed.');
-  }
-  const adminPasswordHash = await bcrypt.hash(requireSeedPassword('SEED_SUPER_ADMIN_PASSWORD'), 10);
-  const financePasswordHash = await bcrypt.hash(requireSeedPassword('SEED_FINANCE_PASSWORD'), 10);
-  const customerPasswordHash = await bcrypt.hash(requireSeedPassword('SEED_CUSTOMER_PASSWORD'), 10);
   const superAdmin = await prisma.user.upsert({
     where: { email: adminEmail },
     create: {
