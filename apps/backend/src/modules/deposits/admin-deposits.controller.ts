@@ -138,6 +138,7 @@ export class AdminDepositsController {
   }
 
   @Post('channels/:channel/finance-approval')
+  @Roles(UserRole.FINANCE_MANAGER)
   @ApiOperation({ summary: 'Finance Manager: Dual control approval for channel account change (AT-15)' })
   async approveChannelFinance(
     @CurrentUser('id') adminUserId: string,
