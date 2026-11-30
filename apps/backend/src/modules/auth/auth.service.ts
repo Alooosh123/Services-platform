@@ -79,9 +79,10 @@ export class AuthService {
   private getJwtSecret(): string {
     const secret = process.env.JWT_SECRET;
     const defaultPlaceholder = 'digital-topup-jwt-access-token-secret-replace-in-production-key-998877';
+    const placeholderPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|<[^>]+>/i;
 
     if (process.env.NODE_ENV === 'production') {
-      if (!secret || secret === defaultPlaceholder || secret.trim().length < 32) {
+      if (!secret || secret === defaultPlaceholder || secret.trim().length < 32 || placeholderPattern.test(secret)) {
         throw new Error('FATAL: A strong JWT_SECRET (>= 32 chars) must be configured in production environment.');
       }
       return secret;
@@ -96,9 +97,10 @@ export class AuthService {
   private getJwtRefreshSecret(): string {
     const secret = process.env.JWT_REFRESH_SECRET;
     const defaultPlaceholder = 'digital-topup-jwt-refresh-token-secret-replace-in-production-key-112233';
+    const placeholderPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|<[^>]+>/i;
 
     if (process.env.NODE_ENV === 'production') {
-      if (!secret || secret === defaultPlaceholder || secret.trim().length < 32) {
+      if (!secret || secret === defaultPlaceholder || secret.trim().length < 32 || placeholderPattern.test(secret)) {
         throw new Error('FATAL: A strong JWT_REFRESH_SECRET (>= 32 chars) must be configured in production environment.');
       }
       return secret;
