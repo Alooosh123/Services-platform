@@ -641,8 +641,10 @@ export class DynamicPaymentAdapter extends BasePaymentChannelAdapter {
   constructor(dto: CreateDynamicChannelDto) {
     super();
     this.mode = dto.mode || PaymentChannelMode.MANUAL;
-    this.verificationStatus = dto.isLegalVerified ? ChannelVerificationStatus.VERIFIED : ChannelVerificationStatus.PENDING_REVIEW;
-    this.financeApprovalRequired = !dto.isLegalVerified;
+    // A client-supplied boolean is not proof of legal or finance approval.
+    // Every new channel starts pending; production publishing also requires a persisted approval record.
+    this.verificationStatus = ChannelVerificationStatus.PENDING_REVIEW;
+    this.financeApprovalRequired = true;
     this.baseInfo = {
       code: dto.code,
       name: dto.name,
@@ -657,7 +659,7 @@ export class DynamicPaymentAdapter extends BasePaymentChannelAdapter {
       dailyLimit: 10000000,
       feePercentage: 0,
       feeFixed: 0,
-      isVerifiedLegal: dto.isLegalVerified ?? false,
+      isVerifiedLegal: false,
     };
   }
 
