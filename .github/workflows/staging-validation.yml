@@ -195,6 +195,12 @@ jobs:
       - name: Create ephemeral smoke-test schema (no seed data)
         run: npx prisma db push --skip-generate --schema=packages/database/prisma/schema.prisma
 
+      - name: Execute fail-closed payment migration against ephemeral PostgreSQL
+        run: >-
+          npx prisma db execute
+          --schema=packages/database/prisma/schema.prisma
+          --file=packages/database/prisma/migrations/20261130130000_fail_closed_payment_channels/migration.sql
+
       - name: Build Backend
         run: npm run build --workspace=apps/backend
 
