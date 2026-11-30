@@ -6,8 +6,8 @@ import { Shield, Lock, Mail, KeyRound, AlertCircle, CheckCircle2, ArrowRight } f
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState('admin@digitaltopup.com');
-  const [password, setPassword] = useState('Admin@123456');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [tempToken, setTempToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
