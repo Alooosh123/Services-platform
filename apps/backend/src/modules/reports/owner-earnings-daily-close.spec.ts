@@ -20,6 +20,9 @@ describe('Phase 07 — Owner Earnings, Payouts, Liquidity & Daily Close Reports'
   let ownerEarningsService: OwnerEarningsService;
   let ledgerService: LedgerService;
 
+  const OWNER_EARNINGS_TEST_TOTP_SECRET = 'owner-earnings-unit-test-totp-secret-2026-never-use-in-production';
+  const previousOwnerTestTotpSecret = process.env.OWNER_EARNINGS_TEST_TOTP_SECRET;
+
   const mockPrismaService = {
     order: {
       count: jest.fn().mockResolvedValue(0),
@@ -57,6 +60,7 @@ describe('Phase 07 — Owner Earnings, Payouts, Liquidity & Daily Close Reports'
   };
 
   beforeEach(async () => {
+    process.env.OWNER_EARNINGS_TEST_TOTP_SECRET = OWNER_EARNINGS_TEST_TOTP_SECRET;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProfitEngineService,
@@ -75,6 +79,11 @@ describe('Phase 07 — Owner Earnings, Payouts, Liquidity & Daily Close Reports'
     // Reset memory state
     profitEngine.clearMemoryOrders();
     dailyCloseService.clearMemoryReports();
+  });
+
+  afterAll(() => {
+    if (previousOwnerTestTotpSecret === undefined) delete process.env.OWNER_EARNINGS_TEST_TOTP_SECRET;
+    else process.env.OWNER_EARNINGS_TEST_TOTP_SECRET = previousOwnerTestTotpSecret;
   });
 
   describe('AT-13 & AT-14: Profit Engine & Unfulfilled Orders Gating', () => {
