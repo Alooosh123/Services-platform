@@ -52,66 +52,6 @@ interface InMemoryUser {
   }>;
 }
 
-// Initial in-memory mock users seeded for offline resilience (only loaded outside production)
-const SEED_USERS: InMemoryUser[] = [
-  {
-    id: 'user-admin-001',
-    email: 'admin@digitaltopup.com',
-    phone: '+967770000001',
-    fullName: 'Super Administrator',
-    fullNameAr: 'المدير العام للمنصة',
-    // Genuine bcrypt hash of Admin@123456 (salt rounds 10)
-    passwordHash: '$2b$10$en56u0lz9W3eBhBKFBPryeqfQunFN4HWjf5RjyvgYqJFZrDyeUZnu',
-    role: UserRole.SUPER_ADMIN,
-    isVerified: true,
-    isActive: true,
-    isTwoFactorEnabled: true,
-    twoFactorSecret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', // Base32 test secret for TOTP
-    wallets: [
-      { id: 'w-admin-yer', currency: CurrencyCode.YER, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-admin-usd', currency: CurrencyCode.USD, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-admin-sar', currency: CurrencyCode.SAR, balance: 0, lockedBalance: 0, isFrozen: false },
-    ],
-  },
-  {
-    id: 'user-finance-002',
-    email: 'finance@digitaltopup.com',
-    phone: '+967770000002',
-    fullName: 'Chief Financial Officer',
-    fullNameAr: 'مدير العمليات والتدقيق المالي',
-    // Genuine bcrypt hash of Finance@123456
-    passwordHash: '$2b$10$z7P0sJhtwp/vdMokUxapPu/9HDxH.pff3YGJm0/KA.sPwi..L39bK',
-    role: UserRole.FINANCE,
-    isVerified: true,
-    isActive: true,
-    isTwoFactorEnabled: true,
-    twoFactorSecret: 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
-    wallets: [
-      { id: 'w-fin-yer', currency: CurrencyCode.YER, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-fin-usd', currency: CurrencyCode.USD, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-fin-sar', currency: CurrencyCode.SAR, balance: 0, lockedBalance: 0, isFrozen: false },
-    ],
-  },
-  {
-    id: 'user-customer-003',
-    email: 'customer@gmail.com',
-    phone: '+967770000003',
-    fullName: 'Ahmed Mohammed (Test Gamer)',
-    fullNameAr: 'أحمد محمد الحاشدي',
-    // Genuine bcrypt hash of Customer@123456
-    passwordHash: '$2b$10$BPZsjlBLkrPkwFaKrH5AiulrUBoYWUHUqb4h6BFz5TCYdsw6J0hvi',
-    role: UserRole.CUSTOMER,
-    isVerified: true,
-    isActive: true,
-    isTwoFactorEnabled: false,
-    wallets: [
-      { id: 'w-cust-yer', currency: CurrencyCode.YER, balance: 50000, lockedBalance: 0, isFrozen: false },
-      { id: 'w-cust-usd', currency: CurrencyCode.USD, balance: 100, lockedBalance: 0, isFrozen: false },
-      { id: 'w-cust-sar', currency: CurrencyCode.SAR, balance: 200, lockedBalance: 0, isFrozen: false },
-    ],
-  },
-];
-
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -131,14 +71,7 @@ export class AuthService {
     private jwtService: JwtService,
     private redisStore: RedisIdempotencyStore,
     private encryptionService: EncryptionService,
-  ) {
-    // Only load fallback memory seeds in non-production environments
-    if (process.env.NODE_ENV !== 'production') {
-      for (const u of SEED_USERS) {
-        this.memoryUsers.set(u.id, u);
-      }
-    }
-  }
+  ) {}
 
   /**
    * Retrieves JWT secret with strict production validation.
