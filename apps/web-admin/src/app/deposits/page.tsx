@@ -61,56 +61,7 @@ export default function AdminDepositsPage() {
   const [channels, setChannels] = useState<any[]>([]);
 
   const [activeView, setActiveView] = useState<'deposits' | 'channels'>('deposits');
-  const [channels, setChannels] = useState<any[]>(process.env.NODE_ENV === 'production' ? [] : [
-    {
-      code: 'JAIB',
-      name: 'محفظة جيب (بنك التضامن)',
-      currency: 'YER',
-      accountNumber: '770123456',
-      pendingAccountNumber: null,
-      verificationStatus: 'VERIFIED',
-      financeApprovalRequired: false,
-      mode: 'MANUAL',
-      isActive: true,
-      killSwitchReason: null,
-    },
-    {
-      code: 'KURAINI',
-      name: 'الكريمي إم فلوس (حساب مميز)',
-      currency: 'YER',
-      accountNumber: '1234567',
-      pendingAccountNumber: '300998877',
-      verificationStatus: 'PENDING_REVIEW',
-      financeApprovalRequired: true,
-      mode: 'MANUAL',
-      isActive: true,
-      killSwitchReason: null,
-    },
-    {
-      code: 'JAWALI',
-      name: 'محفظة جوالي (بنك اليمن والكويت)',
-      currency: 'YER',
-      accountNumber: '775112233',
-      pendingAccountNumber: null,
-      verificationStatus: 'VERIFIED',
-      financeApprovalRequired: false,
-      mode: 'MANUAL',
-      isActive: true,
-      killSwitchReason: null,
-    },
-    {
-      code: 'ONE_CASH',
-      name: 'ون كاش (بنك اليمن الدولي)',
-      currency: 'YER',
-      accountNumber: '779887766',
-      pendingAccountNumber: null,
-      verificationStatus: 'VERIFIED',
-      financeApprovalRequired: false,
-      mode: 'DISABLED',
-      isActive: false,
-      killSwitchReason: 'صيانة طارئة في محفظة ون كاش المصرفية (Emergency Network Maintenance)',
-    },
-  ]);
+
 
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
