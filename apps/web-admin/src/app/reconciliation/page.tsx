@@ -139,7 +139,7 @@ export default function ReconciliationPage() {
   const [resolutionType, setResolutionType] = useState('ADJUST_LEDGER');
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [fundingAmount, setFundingAmount] = useState('1000');
-  const [fundingBankRef, setFundingBankRef] = useState('BANK-TR-FUND-9921');
+  const [fundingBankRef, setFundingBankRef] = useState('');
 
   // Notification Banner
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
@@ -245,9 +245,9 @@ export default function ReconciliationPage() {
         balance: true,
         reconcile: true,
       },
-      accountNumber: '770123456',
+      accountNumber: 'NOT_CONFIGURED',
       accountHolder: 'مؤسسة الشحن الرقمي لتقنية المعلومات',
-      isLegalVerified: true,
+      isLegalVerified: false,
       minAmount: 1000,
       maxAmount: 2000000,
       feePercentage: 0,
@@ -267,9 +267,9 @@ export default function ReconciliationPage() {
         balance: false,
         reconcile: true,
       },
-      accountNumber: '771234567',
+      accountNumber: 'NOT_CONFIGURED',
       accountHolder: 'مؤسسة الشحن الرقمي لتقنية المعلومات',
-      isLegalVerified: true,
+      isLegalVerified: false,
       minAmount: 1000,
       maxAmount: 1500000,
       feePercentage: 0,
@@ -289,9 +289,9 @@ export default function ReconciliationPage() {
         balance: false,
         reconcile: true,
       },
-      accountNumber: '772345678',
+      accountNumber: 'NOT_CONFIGURED',
       accountHolder: 'مؤسسة الشحن الرقمي لتقنية المعلومات',
-      isLegalVerified: true,
+      isLegalVerified: false,
       minAmount: 1000,
       maxAmount: 1000000,
       feePercentage: 0,
@@ -311,9 +311,9 @@ export default function ReconciliationPage() {
         balance: false,
         reconcile: true,
       },
-      accountNumber: '773456789',
+      accountNumber: 'NOT_CONFIGURED',
       accountHolder: 'مؤسسة الشحن الرقمي لتقنية المعلومات',
-      isLegalVerified: true,
+      isLegalVerified: false,
       minAmount: 2000,
       maxAmount: 3000000,
       feePercentage: 0,
@@ -333,9 +333,9 @@ export default function ReconciliationPage() {
         balance: false,
         reconcile: true,
       },
-      accountNumber: 'SANAD-OFFICE-01',
+      accountNumber: 'NOT_CONFIGURED',
       accountHolder: 'مكتب الخزينة الرئيسي - صنعاء',
-      isLegalVerified: true,
+      isLegalVerified: false,
       minAmount: 5000,
       maxAmount: 10000000,
       feePercentage: 0,
