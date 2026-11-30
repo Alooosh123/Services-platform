@@ -43,8 +43,9 @@ export class HmacSignatureService {
   }
 
   private validateSecret(secret: string): void {
-    if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
-      throw new Error('HMAC secret must contain at least 32 bytes.');
+    const placeholderPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|not_configured|<[^>]+>/i;
+    if (!secret || Buffer.byteLength(secret, 'utf8') < 32 || placeholderPattern.test(secret)) {
+      throw new Error('HMAC secret must be a private value of at least 32 bytes, not a placeholder.');
     }
   }
 
