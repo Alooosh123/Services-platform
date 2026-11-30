@@ -35,7 +35,12 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     },
   };
 
+  const originalJwtSecret = process.env.JWT_SECRET;
+  const originalJwtRefreshSecret = process.env.JWT_REFRESH_SECRET;
+
   beforeAll(async () => {
+    process.env.JWT_SECRET = 'unit-test-access-secret-2026-never-use-in-production';
+    process.env.JWT_REFRESH_SECRET = 'unit-test-refresh-secret-2026-never-use-in-production';
     testAdmin = {
       id: 'unit-test-admin',
       email: TEST_ADMIN_EMAIL,
@@ -113,6 +118,13 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
 
     authService = module.get<AuthService>(AuthService);
     jwtService = module.get<JwtService>(JwtService);
+  });
+
+  afterAll(() => {
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
+    if (originalJwtRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+    else process.env.JWT_REFRESH_SECRET = originalJwtRefreshSecret;
   });
 
   describe('SG-01: Zero Password Bypass & Pure Bcrypt Verification', () => {
