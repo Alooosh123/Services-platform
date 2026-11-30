@@ -31,3 +31,14 @@ WHERE "accountNumber" IN (
   '739112233',
   '775544332'
 );
+
+
+-- Payout beneficiaries must not be auto-verified by creation or old defaults.
+ALTER TABLE "payout_beneficiaries"
+  ALTER COLUMN "verificationStatus" SET DEFAULT 'PENDING_REVIEW';
+
+UPDATE "payout_beneficiaries"
+SET "verificationStatus" = 'PENDING_REVIEW'
+WHERE "financeApprovedBy" IS NULL
+   OR "financeApprovedBy" = ''
+   OR "financeApprovedBy" = 'admin-auto';
