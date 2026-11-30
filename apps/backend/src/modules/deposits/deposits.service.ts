@@ -1012,9 +1012,22 @@ export class DepositsService {
   }
 
   /**
+   * Channel management mutations are in-memory only today. Until the dual-control
+   * approval and audit trail are persisted, production writes must fail closed.
+   */
+  private assertPersistentChannelManagementAvailable(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'إدارة قنوات الدفع متوقفة في الإنتاج حتى حفظ تغييرات القنوات وموافقات المالية وسجل التدقيق بصورة دائمة.',
+      );
+    }
+  }
+
+  /**
    * Admin: Switch channel mode safely (MANUAL, API, BLOCKED_EXTERNAL, DISABLED)
    */
   switchChannelMode(channelCode: PaymentChannelCode, mode: PaymentChannelMode) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.switchChannelMode(channelCode, mode);
   }
 
@@ -1022,6 +1035,7 @@ export class DepositsService {
    * Admin: Safe failover when network/channel anomaly occurs
    */
   failoverChannel(channelCode: PaymentChannelCode, reason?: string) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.failoverChannel(channelCode, reason);
   }
 
@@ -1029,6 +1043,7 @@ export class DepositsService {
    * Admin: Verify legal status of payment channels
    */
   verifyLegalAccounts() {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.verifyLegalAccounts();
   }
 
@@ -1036,6 +1051,7 @@ export class DepositsService {
    * Admin: Get all channels including pending and unverified
    */
   getAllChannelsForAdmin() {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.getAllChannels();
   }
 
@@ -1043,6 +1059,7 @@ export class DepositsService {
    * Admin: Create a new dynamic payment channel
    */
   createDynamicChannel(dto: CreateDynamicChannelDto) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.createDynamicChannel(dto);
   }
 
@@ -1050,6 +1067,7 @@ export class DepositsService {
    * Admin: Propose account number change (triggers Four-Eyes Principle / Finance Review)
    */
   proposeChannelAccountChange(channelCode: PaymentChannelCode, newAccountNumber: string, feePercentage?: number) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.proposeChannelAccountChange(channelCode, newAccountNumber, feePercentage);
   }
 
@@ -1057,6 +1075,7 @@ export class DepositsService {
    * Finance Manager: Dual Approval for channel account change (AT-15)
    */
   approveChannelFinanceReview(adminUserId: string, channelCode: PaymentChannelCode, dto: ApproveChannelChangeDto) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.approveChannelFinanceReview(adminUserId, channelCode, dto);
   }
 
@@ -1064,6 +1083,7 @@ export class DepositsService {
    * Admin: Emergency Kill Switch for payment channel (AT-24)
    */
   triggerChannelKillSwitch(adminUserId: string, channelCode: PaymentChannelCode, reason: string) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.triggerChannelKillSwitch(adminUserId, channelCode, reason);
   }
 }
