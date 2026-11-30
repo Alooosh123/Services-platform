@@ -1250,7 +1250,7 @@ model PayoutBeneficiary {
   beneficiaryName    String
   channelCode        PaymentChannelCode
   accountNumber      String
-  verificationStatus String             @default("VERIFIED") // VERIFIED, PENDING_REVIEW, REJECTED
+  verificationStatus String             @default("PENDING_REVIEW") // VERIFIED, PENDING_REVIEW, REJECTED
   financeApprovedBy  String?
   notes              String?
   createdAt          DateTime           @default(now())
