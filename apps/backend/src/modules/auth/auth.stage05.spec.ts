@@ -9,6 +9,8 @@ import { TotpUtil } from './utils/totp.util';
 
 describe('Stage 05 authentication controls', () => {
   const originalEncryptionKey = process.env.ENCRYPTION_KEY;
+  const originalJwtSecret = process.env.JWT_SECRET;
+  const originalJwtRefreshSecret = process.env.JWT_REFRESH_SECRET;
   let attempts: number;
   let user: any;
   let prisma: any;
@@ -17,6 +19,8 @@ describe('Stage 05 authentication controls', () => {
 
   beforeEach(async () => {
     process.env.ENCRYPTION_KEY = 'c'.repeat(64);
+    process.env.JWT_SECRET = 'unit-test-stage05-access-secret-2026-never-use-in-production';
+    process.env.JWT_REFRESH_SECRET = 'unit-test-stage05-refresh-secret-2026-never-use-in-production';
     attempts = 0;
     user = {
       id: 'user-pin-test',
@@ -79,6 +83,10 @@ describe('Stage 05 authentication controls', () => {
     } else {
       process.env.ENCRYPTION_KEY = originalEncryptionKey;
     }
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
+    if (originalJwtRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+    else process.env.JWT_REFRESH_SECRET = originalJwtRefreshSecret;
   });
 
   it('stores TOTP secrets encrypted after successful enrollment', async () => {
