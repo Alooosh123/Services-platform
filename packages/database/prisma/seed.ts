@@ -19,6 +19,15 @@ dotenv.config();
 
 const prisma = new PrismaClient();
 
+function requireSeedPassword(name: string): string {
+  const value = process.env[name];
+  const unsafePattern = /change[-_ ]?me|replace[-_ ]?me|your[-_ ]|example|password123|admin123|123456/i;
+  if (!value || value.length < 20 || unsafePattern.test(value)) {
+    throw new Error(`Set ${name} to a unique development-only value of at least 20 characters before running the seed.`);
+  }
+  return value;
+}
+
 const defaultTiers = [
   { code: 'B2C', name: 'Standard Customer', nameAr: 'عميل عادي', displayOrder: 1 },
   { code: 'BRONZE', name: 'Bronze Reseller', nameAr: 'وكيل برونزي', displayOrder: 2 },
@@ -38,13 +47,15 @@ async function seedTiers() {
 }
 
 async function ensureSuperAdmin() {
-  const email = process.env.SEED_SUPER_ADMIN_EMAIL || 'admin@digitaltopup.com';
-  const password = process.env.SEED_SUPER_ADMIN_PASSWORD;
+  const email = process.env.SEED_SUPER_ADMIN_EMAIL?.trim();
+  if (!email) {
+    throw new Error('Set SEED_SUPER_ADMIN_EMAIL before running the development seed.');
+  }
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Development seed is disabled in production.');
   }
 
-  const passwordHash = await bcrypt.hash(password || 'Admin@123456', 10);
+  const passwordHash = await bcrypt.hash(requireSeedPassword('SEED_SUPER_ADMIN_PASSWORD'), 10);
   return prisma.user.upsert({
     where: { email },
     create: {
@@ -76,6 +87,15 @@ async function main() {
     console.log('Existing application data preserved; identity tiers and bootstrap administrator are ready.');
     return;
   }
+
+  // Validate all development credentials before writing or deleting seed data.
+  const adminEmail = process.env.SEED_SUPER_ADMIN_EMAIL?.trim();
+  if (!adminEmail) {
+    throw new Error('Set SEED_SUPER_ADMIN_EMAIL before running the development seed.');
+  }
+  const adminPasswordHash = await bcrypt.hash(requireSeedPassword('SEED_SUPER_ADMIN_PASSWORD'), 10);
+  const financePasswordHash = await bcrypt.hash(requireSeedPassword('SEED_FINANCE_PASSWORD'), 10);
+  const customerPasswordHash = await bcrypt.hash(requireSeedPassword('SEED_CUSTOMER_PASSWORD'), 10);
 
   if (resetSeedData) {
     console.warn('RESET_DATABASE_SEED=true: deleting existing development seed data.');
@@ -166,43 +186,43 @@ async function main() {
   const paymentMethodsData = [
     {
       code: PaymentChannelCode.JAIB,
-      name: 'Jaib Wallet (CAC Bank)',
-      nameAr: 'محفظة جيب (بنك التسليف التعاوني الزراعي CAC)',
+      name: 'Jaib Wallet (AHD Financial Services)',
+      nameAr: 'محفظة جيب',
       type: 'MANUAL',
       supportedCurrencies: [CurrencyCode.YER],
-      instructionsAr: 'قم بالتحويل إلى رقم حساب المحفظة: 770123456، ثم أرفق رقم الحوالة وصورة الإشعار.',
-      isActive: true,
-      isMock: false,
+      instructionsAr: 'قناة تجريبية غير مفعلة. لا تحول أي أموال قبل إدخال حساب استقبال رسمي والتحقق منه واعتماده.',
+      isActive: false,
+      isMock: true,
     },
     {
       code: PaymentChannelCode.JAWALI,
-      name: 'Jawali Wallet (YKB Bank)',
-      nameAr: 'محفظة جوالي (بنك اليمن والكويت)',
+      name: 'Jawali Wallet',
+      nameAr: 'محفظة جوالي',
       type: 'MANUAL',
       supportedCurrencies: [CurrencyCode.YER],
-      instructionsAr: 'قم بالتحويل إلى حساب جوالي: 733987654، ثم أرفق رقم الإشعار للتأكيد الفوري.',
-      isActive: true,
-      isMock: false,
+      instructionsAr: 'قناة تجريبية غير مفعلة. لا تحول أي أموال قبل إدخال حساب استقبال رسمي والتحقق منه واعتماده.',
+      isActive: false,
+      isMock: true,
     },
     {
       code: PaymentChannelCode.CASH,
-      name: 'Cash Wallet (Saba Bank)',
-      nameAr: 'محفظة كاش (بنك سبأ الإسلامي)',
+      name: 'Cash Wallet',
+      nameAr: 'محفظة كاش',
       type: 'MANUAL',
       supportedCurrencies: [CurrencyCode.YER],
-      instructionsAr: 'أرسل الحوالة إلى محفظة كاش رقم: 711223344، وأدخل رقم العملية.',
-      isActive: true,
-      isMock: false,
+      instructionsAr: 'قناة تجريبية غير مفعلة. لا تحول أي أموال قبل إدخال حساب استقبال رسمي والتحقق منه واعتماده.',
+      isActive: false,
+      isMock: true,
     },
     {
       code: PaymentChannelCode.ONE_CASH,
-      name: 'One Cash (YOU Telecom)',
-      nameAr: 'ون كاش (شركة YOU)',
+      name: 'One Cash',
+      nameAr: 'ون كاش',
       type: 'MANUAL',
       supportedCurrencies: [CurrencyCode.YER],
-      instructionsAr: 'التحويل عبر ون كاش إلى الرقم: 739112233، ثم كتابة رقم الإشعار.',
-      isActive: true,
-      isMock: false,
+      instructionsAr: 'قناة تجريبية غير مفعلة. لا تحول أي أموال قبل إدخال حساب استقبال رسمي والتحقق منه واعتماده.',
+      isActive: false,
+      isMock: true,
     },
     {
       code: PaymentChannelCode.EASY,
@@ -210,9 +230,9 @@ async function main() {
       nameAr: 'محفظة إيزي',
       type: 'MANUAL',
       supportedCurrencies: [CurrencyCode.YER],
-      instructionsAr: 'حول المبلغ إلى محفظة إيزي رقم 775544332 وأدخل رقم العملية.',
-      isActive: true,
-      isMock: false,
+      instructionsAr: 'قناة تجريبية غير مفعلة. لا تحول أي أموال قبل إدخال حساب استقبال رسمي والتحقق منه واعتماده.',
+      isActive: false,
+      isMock: true,
     },
     {
       code: PaymentChannelCode.WALLET,
@@ -220,7 +240,7 @@ async function main() {
       nameAr: 'رصيد المحفظة الداخلي',
       type: 'WALLET',
       supportedCurrencies: [CurrencyCode.YER, CurrencyCode.USD, CurrencyCode.SAR],
-      instructionsAr: 'الدفع المباشر والآني من رصيد محفظتك المتاح.',
+      instructionsAr: 'الدفع المباشر من رصيد المحفظة الداخلي المتاح.',
       isActive: true,
       isMock: false,
     },
@@ -234,63 +254,63 @@ async function main() {
   const channelConfigsData = [
     {
       code: PaymentChannelCode.JAIB,
-      name: 'Jaib Wallet (CAC Bank)',
-      nameAr: 'محفظة جيب - بنك التسليف التعاوني الزراعي',
-      accountNumber: '770123456',
-      accountHolderName: 'منصة الشحن والخدمات الرقمية اليمنية',
-      instructionsAr: 'قم بالتحويل عبر تطبيق جيب إلى الحساب رقم 770123456 باسم (منصة الشحن والخدمات الرقمية)، ثم قم بإدخال رقم الحوالة وأرفق صورة الإشعار للمراجعة الفورية.',
+      name: 'Jaib Wallet (AHD Financial Services)',
+      nameAr: 'محفظة جيب',
+      accountNumber: 'NOT_CONFIGURED',
+      accountHolderName: 'غير مهيأ - يلزم التحقق من حساب استقبال رسمي',
+      instructionsAr: 'قناة غير مفعلة. يجب إدخال بيانات استقبال رسمية والتحقق منها واعتمادها قبل إتاحتها للعملاء.',
       supportedCurrencies: ['YER'],
       minAmount: 500,
       maxAmount: 2000000,
-      isActive: true,
+      isActive: false,
     },
     {
       code: PaymentChannelCode.JAWALI,
-      name: 'Jawali Wallet (YKB Bank)',
-      nameAr: 'محفظة جوالي - بنك اليمن والكويت',
-      accountNumber: '733987654',
-      accountHolderName: 'منصة الشحن والخدمات الرقمية اليمنية',
-      instructionsAr: 'قم بالتحويل عبر تطبيق جوالي إلى الحساب رقم 733987654، ثم أرفق الرقم المرجعي للعملية وصورة الإشعار.',
+      name: 'Jawali Wallet',
+      nameAr: 'محفظة جوالي',
+      accountNumber: 'NOT_CONFIGURED',
+      accountHolderName: 'غير مهيأ - يلزم التحقق من حساب استقبال رسمي',
+      instructionsAr: 'قناة غير مفعلة. يجب إدخال بيانات استقبال رسمية والتحقق منها واعتمادها قبل إتاحتها للعملاء.',
       supportedCurrencies: ['YER'],
       minAmount: 500,
       maxAmount: 2000000,
-      isActive: true,
+      isActive: false,
     },
     {
       code: PaymentChannelCode.CASH,
-      name: 'Cash Wallet (Saba Bank)',
-      nameAr: 'محفظة كاش - بنك سبأ الإسلامي',
-      accountNumber: '711223344',
-      accountHolderName: 'منصة الشحن والخدمات الرقمية اليمنية',
-      instructionsAr: 'قم بالتحويل عبر محفظة كاش إلى الرقم 711223344 باسم (منصة الشحن والخدمات الرقمية)، ثم أدخل رقم الحوالة وصورة السند.',
+      name: 'Cash Wallet',
+      nameAr: 'محفظة كاش',
+      accountNumber: 'NOT_CONFIGURED',
+      accountHolderName: 'غير مهيأ - يلزم التحقق من حساب استقبال رسمي',
+      instructionsAr: 'قناة غير مفعلة. يجب إدخال بيانات استقبال رسمية والتحقق منها واعتمادها قبل إتاحتها للعملاء.',
       supportedCurrencies: ['YER'],
       minAmount: 500,
       maxAmount: 2000000,
-      isActive: true,
+      isActive: false,
     },
     {
       code: PaymentChannelCode.ONE_CASH,
-      name: 'One Cash (YOU Telecom)',
-      nameAr: 'ون كاش - شركة YOU',
-      accountNumber: '739112233',
-      accountHolderName: 'منصة الشحن والخدمات الرقمية اليمنية',
-      instructionsAr: 'حول المبلغ عبر ون كاش إلى الرقم 739112233، ثم أدخل رقم الإشعار للتحقق المالي السريع.',
+      name: 'One Cash',
+      nameAr: 'ون كاش',
+      accountNumber: 'NOT_CONFIGURED',
+      accountHolderName: 'غير مهيأ - يلزم التحقق من حساب استقبال رسمي',
+      instructionsAr: 'قناة غير مفعلة. يجب إدخال بيانات استقبال رسمية والتحقق منها واعتمادها قبل إتاحتها للعملاء.',
       supportedCurrencies: ['YER'],
       minAmount: 500,
       maxAmount: 1500000,
-      isActive: true,
+      isActive: false,
     },
     {
       code: PaymentChannelCode.EASY,
       name: 'Easy Wallet',
-      nameAr: 'محفظة إيزي للدفع الإلكتروني',
-      accountNumber: '775544332',
-      accountHolderName: 'منصة الشحن والخدمات الرقمية اليمنية',
-      instructionsAr: 'حول إلى محفظة إيزي رقم 775544332، وأدخل رقم العملية للتحقق المالي من قبل المشرفين.',
+      nameAr: 'محفظة إيزي',
+      accountNumber: 'NOT_CONFIGURED',
+      accountHolderName: 'غير مهيأ - يلزم التحقق من حساب استقبال رسمي',
+      instructionsAr: 'قناة غير مفعلة. يجب إدخال بيانات استقبال رسمية والتحقق منها واعتمادها قبل إتاحتها للعملاء.',
       supportedCurrencies: ['YER'],
       minAmount: 500,
       maxAmount: 1500000,
-      isActive: true,
+      isActive: false,
     },
   ];
 
@@ -428,14 +448,6 @@ async function main() {
 
   // 6. Seed Users with Multi-Currency Wallets
   console.log('Seeding Users and Wallets...');
-  const passwordHash = await bcrypt.hash('Admin@123456', 10);
-  const customerPasswordHash = await bcrypt.hash('Customer@123456', 10);
-
-  const adminEmail = process.env.SEED_SUPER_ADMIN_EMAIL || 'admin@digitaltopup.com';
-  const adminPasswordHash = await bcrypt.hash(
-    process.env.SEED_SUPER_ADMIN_PASSWORD || 'Admin@123456',
-    10,
-  );
   const superAdmin = await prisma.user.upsert({
     where: { email: adminEmail },
     create: {
@@ -461,9 +473,9 @@ async function main() {
 
   const financeOfficer = await prisma.user.create({
     data: {
-      email: 'finance@digitaltopup.com',
+      email: 'finance@localhost.invalid',
       phone: '+967770000002',
-      passwordHash: passwordHash,
+      passwordHash: financePasswordHash,
       fullName: 'Chief Financial Officer',
       fullNameAr: 'مدير التدقيق المالي والعمليات',
       role: UserRole.FINANCE,
@@ -482,7 +494,7 @@ async function main() {
 
   const testCustomer = await prisma.user.create({
     data: {
-      email: 'customer@gmail.com',
+      email: 'customer@localhost.invalid',
       phone: '+967770000003',
       passwordHash: customerPasswordHash,
       fullName: 'Ahmed Mohammed (Test Gamer)',
@@ -901,8 +913,8 @@ async function main() {
 
   console.log('--- Yemen Market Database Seeder Completed Successfully ---');
   console.log(`Super Admin: ${adminEmail}`);
-  console.log('Finance Officer: finance@digitaltopup.com');
-  console.log('Test Customer: customer@gmail.com');
+  console.log('Finance development account created (credentials were supplied through local environment variables).');
+  console.log('Customer development account created (credentials were supplied through local environment variables).');
   console.log(`Initial Customer Balances: 50,000 YER | 100.00 USD | 200.00 SAR`);
 }
 

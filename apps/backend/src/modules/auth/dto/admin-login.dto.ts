@@ -7,7 +7,7 @@ export class AdminLoginDto {
   @IsString()
   identifier: string;
 
-  @ApiProperty({ description: 'Account password', example: 'Admin@123456' })
+  @ApiProperty({ description: 'Account password' })
   @IsNotEmpty({ message: 'Password is required' })
   @MinLength(6, { message: 'Password must be at least 6 characters' })
   password: string;

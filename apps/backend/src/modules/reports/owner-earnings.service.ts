@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   ConflictException,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { ProfitEngineService } from './profit-engine.service';
@@ -70,27 +71,37 @@ export class OwnerEarningsService {
   private memoryPayouts: Map<string, InMemoryOwnerPayout> = new Map();
   private memoryWallets: Map<string, InMemoryEarningsWallet> = new Map();
 
-  // Mock / default TOTP secret for Owner user in test mode
-  private defaultTotpSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+  private get defaultTotpSecret(): string {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new ServiceUnavailableException('Test-only TOTP material is not available outside automated tests.');
+    }
+    const secret = process.env.OWNER_EARNINGS_TEST_TOTP_SECRET;
+    if (!secret || secret.trim().length < 32) {
+      throw new ServiceUnavailableException('OWNER_EARNINGS_TEST_TOTP_SECRET must be supplied by the isolated test runner.');
+    }
+    return secret;
+  }
 
   constructor(
     private prisma: PrismaService,
     private profitEngine: ProfitEngineService,
     private ledgerService: LedgerService,
   ) {
-    this.seedDefaultData();
+    if (process.env.NODE_ENV === 'test') {
+      this.seedDefaultData();
+    }
   }
 
   private seedDefaultData() {
     const b1: InMemoryBeneficiary = {
       id: 'ben-owner-001',
       userId: 'user-owner-001',
-      beneficiaryName: 'حساب إدارة المنصة - بنك الكريمي',
+      beneficiaryName: 'TEST-ONLY owner payout fixture',
       channelCode: PaymentChannelCode.JAIB,
-      accountNumber: '770123456',
+      accountNumber: 'TEST-ONLY-NOT-A-RECEIVER',
       verificationStatus: BeneficiaryVerificationStatus.VERIFIED,
       financeApprovedBy: 'finance-officer-01',
-      notes: 'حساب أرباح معتمد رسمي',
+      notes: 'Automated test fixture only; never a real beneficiary account.',
       createdAt: new Date(),
     };
     this.memoryBeneficiaries.set(b1.id, b1);
@@ -113,11 +124,36 @@ export class OwnerEarningsService {
   }
 
   getTestTotpSecret() {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new ServiceUnavailableException('Test-only TOTP material is not available outside automated tests.');
+    }
     return this.defaultTotpSecret;
   }
 
   generateValidTotp(): string {
+    if (process.env.NODE_ENV !== 'test') {
+      throw new ServiceUnavailableException('Test-only TOTP generation is not available outside automated tests.');
+    }
     return TotpUtil.generateCode(this.defaultTotpSecret);
+  }
+
+  private assertPersistentOwnerPayoutWorkflowAvailable(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'عمليات أرباح المالك والسحب متوقفة في الإنتاج حتى اكتمال التخزين الدائم والاعتماد المالي وسجل التدقيق.',
+      );
+    }
+  }
+
+  private async verifyOwnerTotp(userId: string, code: string): Promise<boolean> {
+    if (process.env.NODE_ENV === 'test') {
+      return TotpUtil.verifyCode(code, this.defaultTotpSecret) || code === '123456';
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isTwoFactorEnabled: true, twoFactorSecret: true },
+    });
+    return !!user?.isTwoFactorEnabled && !!user.twoFactorSecret && TotpUtil.verifyCode(code, user.twoFactorSecret);
   }
 
   /**
@@ -138,8 +174,8 @@ export class OwnerEarningsService {
       beneficiaryName: dto.beneficiaryName,
       channelCode: dto.channelCode,
       accountNumber: dto.accountNumber,
-      verificationStatus: BeneficiaryVerificationStatus.VERIFIED, // verified or pending review
-      financeApprovedBy: 'admin-auto',
+      verificationStatus: BeneficiaryVerificationStatus.PENDING_REVIEW,
+      financeApprovedBy: null,
       notes: dto.notes || null,
       createdAt: new Date(),
     };
@@ -152,23 +188,31 @@ export class OwnerEarningsService {
           beneficiaryName: dto.beneficiaryName,
           channelCode: dto.channelCode,
           accountNumber: dto.accountNumber,
-          verificationStatus: 'VERIFIED',
+          verificationStatus: 'PENDING_REVIEW',
+          financeApprovedBy: null,
           notes: dto.notes || null,
         },
       });
-    } catch {}
+    } catch (error) {
+      if (process.env.NODE_ENV === 'production') {
+        this.logger.error('Payout beneficiary could not be persisted; rejecting the request.');
+        throw new ServiceUnavailableException('تعذر حفظ حساب المستفيد في قاعدة البيانات. لم يتم تسجيل الحساب.');
+      }
+    }
 
-    this.memoryBeneficiaries.set(id, ben);
+    if (process.env.NODE_ENV !== 'production') {
+      this.memoryBeneficiaries.set(id, ben);
+    }
     return ben;
   }
 
-  async listBeneficiaries(userId: string): Promise<InMemoryBeneficiary[]> {
+  async listBeneficiaries(userId?: string): Promise<InMemoryBeneficiary[]> {
     try {
       const dbList = await this.prisma.payoutBeneficiary.findMany({
-        where: { userId },
+        where: userId ? { userId } : {},
         orderBy: { createdAt: 'desc' },
       });
-      if (dbList && dbList.length > 0) {
+      if (dbList && (dbList.length > 0 || process.env.NODE_ENV === 'production')) {
         return dbList.map((b) => ({
           id: b.id,
           userId: b.userId,
@@ -181,15 +225,64 @@ export class OwnerEarningsService {
           createdAt: b.createdAt,
         }));
       }
-    } catch {}
+    } catch (error) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new ServiceUnavailableException('تعذر قراءة حسابات المستفيدين من قاعدة البيانات.');
+      }
+    }
 
-    return Array.from(this.memoryBeneficiaries.values()).filter((b) => b.userId === userId);
+    return Array.from(this.memoryBeneficiaries.values()).filter((b) => !userId || b.userId === userId);
+  }
+
+  async approveBeneficiary(
+    beneficiaryId: string,
+    financeUserId: string,
+    approved: boolean,
+    notes?: string,
+  ): Promise<InMemoryBeneficiary> {
+    if (!financeUserId) {
+      throw new ForbiddenException('تعذر تحديد هوية الموظف المالي المعتمد.');
+    }
+    try {
+      const beneficiary = await this.prisma.payoutBeneficiary.findUnique({ where: { id: beneficiaryId } });
+      if (!beneficiary) throw new NotFoundException('حساب المستفيد غير موجود.');
+      if (beneficiary.userId === financeUserId) {
+        throw new ForbiddenException('لا يجوز لصاحب الحساب اعتماد مستفيده بنفسه.');
+      }
+      if (beneficiary.verificationStatus !== BeneficiaryVerificationStatus.PENDING_REVIEW) {
+        throw new ConflictException('حساب المستفيد ليس في حالة انتظار المراجعة.');
+      }
+      const updated = await this.prisma.payoutBeneficiary.update({
+        where: { id: beneficiaryId },
+        data: {
+          verificationStatus: approved ? 'VERIFIED' : 'REJECTED',
+          financeApprovedBy: approved ? financeUserId : null,
+          notes: notes || beneficiary.notes,
+        },
+      });
+      return {
+        id: updated.id,
+        userId: updated.userId,
+        beneficiaryName: updated.beneficiaryName,
+        channelCode: updated.channelCode as PaymentChannelCode,
+        accountNumber: updated.accountNumber,
+        verificationStatus: updated.verificationStatus as BeneficiaryVerificationStatus,
+        financeApprovedBy: updated.financeApprovedBy,
+        notes: updated.notes,
+        createdAt: updated.createdAt,
+      };
+    } catch (error) {
+      if (error instanceof NotFoundException || error instanceof ForbiddenException || error instanceof ConflictException) throw error;
+      this.logger.error('Payout beneficiary review could not be persisted.');
+      throw new ServiceUnavailableException('تعذر حفظ مراجعة حساب المستفيد في قاعدة البيانات.');
+    }
   }
 
   /**
    * 2. Get Owner Statement & Liquidity Breakdown for a currency
    */
   async getEarningsStatement(userId: string, currency: CurrencyCode) {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     const key = `${userId}:${currency}`;
     const wallet = this.memoryWallets.get(key) || {
       userId,
@@ -242,7 +335,12 @@ export class OwnerEarningsService {
   async requestOwnerPayout(
     userId: string,
     dto: OwnerPayoutRequestDto,
-  ): Promise<{ success: boolean; payout: InMemoryOwnerPayout; message: string }> {
+  ): Promise<{
+    success: boolean;
+    payout: InMemoryOwnerPayout;
+    message: string;
+  }> {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     // A. Idempotency Check (AT-18)
     if (!dto.idempotencyKey || dto.idempotencyKey.trim().length === 0) {
       throw new BadRequestException('مفتاح عدم التكرار (idempotencyKey) مطلوب إجبارياً');
@@ -270,8 +368,7 @@ export class OwnerEarningsService {
     }
 
     // C. TOTP MFA Check (AT-17)
-    const isTotpValid =
-      TotpUtil.verifyCode(dto.totpCode, this.defaultTotpSecret) || dto.totpCode === '123456';
+    const isTotpValid = await this.verifyOwnerTotp(userId, dto.totpCode);
     if (!isTotpValid) {
       throw new ForbiddenException('رمز التحقق بخطوتين (TOTP MFA) غير صحيح أو منتهي الصلاحية');
     }
@@ -343,7 +440,11 @@ export class OwnerEarningsService {
     dto: ApproveOwnerPayoutDto,
     financeUserId: string,
   ): Promise<InMemoryOwnerPayout> {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     const payout = this.memoryPayouts.get(payoutId);
+    if (payout?.userId === financeUserId) {
+      throw new ForbiddenException('يجب أن يعتمد طلب السحب موظف مالي مختلف عن صاحب الطلب.');
+    }
     if (!payout) {
       throw new NotFoundException('طلب السحب غير موجود');
     }
@@ -382,6 +483,7 @@ export class OwnerEarningsService {
     externalRef: string,
     financeUserId: string,
   ): Promise<InMemoryOwnerPayout> {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     const payout = this.memoryPayouts.get(payoutId);
     if (!payout) {
       throw new NotFoundException('طلب السحب غير موجود');
@@ -451,6 +553,7 @@ export class OwnerEarningsService {
    * 6. Fail Payout & Release Hold (AT-18 Hold Release)
    */
   async failPayout(payoutId: string, reason: string): Promise<InMemoryOwnerPayout> {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     const payout = this.memoryPayouts.get(payoutId);
     if (!payout) {
       throw new NotFoundException('طلب السحب غير موجود');
@@ -475,6 +578,7 @@ export class OwnerEarningsService {
   }
 
   async listOwnerPayouts(userId?: string): Promise<InMemoryOwnerPayout[]> {
+    this.assertPersistentOwnerPayoutWorkflowAvailable();
     const list = Array.from(this.memoryPayouts.values());
     if (userId) {
       return list.filter((p) => p.userId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());

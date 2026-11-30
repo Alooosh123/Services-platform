@@ -295,7 +295,7 @@ export default function CustomerLoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="customer@digitaltopup.com"
+                  placeholder="name@example.com"
                   dir="ltr"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
                 />
@@ -350,16 +350,6 @@ export default function CustomerLoginPage() {
               <span>{loading ? 'جاري التحقق...' : 'تسجيل الدخول'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('customer@digitaltopup.com');
-                setPassword('Customer@123456');
-              }}
-              className="w-full text-center text-xs text-indigo-400 hover:underline pt-1"
-            >
-              تعبئة سريعة لحساب العميل التجريبي الموثق
-            </button>
           </form>
         )}
 

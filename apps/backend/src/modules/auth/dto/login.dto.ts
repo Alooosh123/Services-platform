@@ -7,7 +7,7 @@ export class LoginDto {
   @IsString()
   identifier: string;
 
-  @ApiProperty({ example: 'Admin@123456', description: 'User account password' })
+  @ApiProperty({ description: 'User account password' })
   @IsNotEmpty()
   @IsString()
   @MinLength(6)

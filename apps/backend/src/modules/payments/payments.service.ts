@@ -45,7 +45,7 @@ export class PaymentsService {
     }
     const secretKey = process.env.STRIPE_SECRET_KEY;
     const publicUrl = process.env.PUBLIC_WEB_URL;
-    if (!secretKey || !publicUrl) {
+    if (this.isPlaceholderConfiguration(secretKey) || !publicUrl || this.isPlaceholderConfiguration(publicUrl)) {
       throw new ServiceUnavailableException('Card payments are not configured.');
     }
     const origin = this.requireSafePublicOrigin(publicUrl);
@@ -165,8 +165,8 @@ export class PaymentsService {
       throw new UnauthorizedException('Stripe webhook signature is required.');
     }
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
-    if (!secret) {
-      throw new ServiceUnavailableException('Stripe webhook verification is not configured.');
+    if (this.isPlaceholderConfiguration(secret)) {
+      throw new ServiceUnavailableException('Stripe webhook verification is not configured with a private signing secret.');
     }
     const event = this.verifyStripeSignature(rawBody, signature, secret);
     const session = event.data?.object;
@@ -217,7 +217,7 @@ export class PaymentsService {
       throw new UnauthorizedException('Signed USDT payment notification is required.');
     }
     const secret = process.env.USDT_WEBHOOK_SECRET;
-    if (!secret || !this.verifyTimestampedHmac(rawBody, timestamp, signature, secret)) {
+    if (this.isPlaceholderConfiguration(secret) || !this.verifyTimestampedHmac(rawBody, timestamp, signature, secret!)) {
       throw new UnauthorizedException('USDT payment notification signature is invalid or expired.');
     }
     let event: UsdtPaymentEvent;
@@ -539,10 +539,17 @@ export class PaymentsService {
     const address = network === PaymentChannelCode.USDT_TRC20
       ? process.env.USDT_TRC20_RECEIVER_ADDRESS
       : process.env.USDT_BEP20_RECEIVER_ADDRESS;
-    if (!address) {
-      throw new ServiceUnavailableException(`USDT receiver address for ${network} is not configured.`);
+    const validAddress = network === PaymentChannelCode.USDT_TRC20
+      ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address || '')
+      : /^0x[a-fA-F0-9]{40}$/.test(address || '');
+    if (this.isPlaceholderConfiguration(address) || !validAddress) {
+      throw new ServiceUnavailableException(`USDT receiver address for ${network} is not configured with a valid network address.`);
     }
-    return address;
+    return address!;
+  }
+
+  private isPlaceholderConfiguration(value: string | undefined): boolean {
+    return !value || /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|not_configured|configure[-_ ]|<[^>]+>/i.test(value);
   }
 
   private verifyStripeSignature(rawBody: Buffer, header: string, secret: string): StripeEvent {
@@ -573,6 +580,7 @@ export class PaymentsService {
   private verifyTimestampedHmac(rawBody: Buffer, timestamp: string, signature: string, secret: string) {
     const seconds = Number(timestamp);
     if (
+      this.isPlaceholderConfiguration(secret) ||
       Buffer.byteLength(secret, 'utf8') < 32 ||
       !Number.isSafeInteger(seconds) ||
       Math.abs(Date.now() / 1000 - seconds) > 300 ||

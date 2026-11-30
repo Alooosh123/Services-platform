@@ -9,20 +9,19 @@ import helmet from 'helmet';
  */
 export function validateProductionSecrets(logger: Logger) {
   const isProduction = process.env.NODE_ENV === 'production';
-  const defaultJwt = 'digital-topup-jwt-access-token-secret-replace-in-production-key-998877';
-  const defaultRefresh = 'digital-topup-jwt-refresh-token-secret-replace-in-production-key-112233';
+  const placeholderSecretPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|<[^>]+>/i;
 
   if (isProduction) {
     const jwtSecret = process.env.JWT_SECRET;
     const refreshSecret = process.env.JWT_REFRESH_SECRET;
 
-    if (!jwtSecret || jwtSecret === defaultJwt || jwtSecret.trim().length < 32) {
+    if (!jwtSecret || jwtSecret.trim().length < 32 || placeholderSecretPattern.test(jwtSecret)) {
       const msg = 'CRITICAL SECURITY GATE FAILURE: Missing or insecure JWT_SECRET in production (must be >= 32 characters and non-default).';
       logger.error(msg);
       throw new Error(msg);
     }
 
-    if (!refreshSecret || refreshSecret === defaultRefresh || refreshSecret.trim().length < 32) {
+    if (!refreshSecret || refreshSecret.trim().length < 32 || placeholderSecretPattern.test(refreshSecret)) {
       const msg = 'CRITICAL SECURITY GATE FAILURE: Missing or insecure JWT_REFRESH_SECRET in production (must be >= 32 characters and non-default).';
       logger.error(msg);
       throw new Error(msg);
@@ -34,7 +33,7 @@ export function validateProductionSecrets(logger: Logger) {
       throw new Error(msg);
     }
 
-    if (!process.env.WEBHOOK_HMAC_SECRET || Buffer.byteLength(process.env.WEBHOOK_HMAC_SECRET, 'utf8') < 32) {
+    if (!process.env.WEBHOOK_HMAC_SECRET || Buffer.byteLength(process.env.WEBHOOK_HMAC_SECRET, 'utf8') < 32 || placeholderSecretPattern.test(process.env.WEBHOOK_HMAC_SECRET)) {
       const msg = 'CRITICAL SECURITY GATE FAILURE: WEBHOOK_HMAC_SECRET must contain at least 32 bytes.';
       logger.error(msg);
       throw new Error(msg);
