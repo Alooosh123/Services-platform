@@ -379,23 +379,20 @@ export class AuthService {
     }
 
     const isProduction = process.env.NODE_ENV === 'production';
-    const disableBypass = process.env.DISABLE_MFA_BYPASS === 'true';
+    const allowLocalMfaBypass =
+      process.env.NODE_ENV === 'development' && process.env.ALLOW_LOCAL_MFA_BYPASS === 'true';
     let isTotpValid = false;
 
-    // Check TOTP if user has a configured secret
+    // Check TOTP if the user has a configured secret.
     const totpSecret = this.decryptStoredSecret(user.twoFactorSecret);
     if (totpSecret) {
       isTotpValid = TotpUtil.verifyCode(dto.code, totpSecret);
     } else {
-      // In production or when bypass is disabled, users MUST have configured TOTP
-      if (isProduction || disableBypass) {
+      // A fixed code is permitted only with an explicit opt-in on an isolated local development instance.
+      if (isProduction || !allowLocalMfaBypass) {
         throw new ForbiddenException('لم يتم إعداد المصادقة الثنائية (MFA) لهذا الحساب بعد. يرجى التواصل مع الإدارة العليا.');
       }
-
-      // Legacy fallback in isolated local dev ONLY (strictly blocked in production/test with DISABLE_MFA_BYPASS)
-      if (dto.code === '123456') {
-        isTotpValid = true;
-      }
+      isTotpValid = dto.code === '123456';
     }
 
     if (!isTotpValid) {
