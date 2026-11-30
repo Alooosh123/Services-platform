@@ -12,7 +12,7 @@ import {
   BeneficiaryVerificationStatus,
   PaymentChannelCode,
 } from '@digital-topup/shared';
-import { ForbiddenException, BadRequestException } from '@nestjs/common';
+import { ForbiddenException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 
 describe('Phase 07 — Owner Earnings, Payouts, Liquidity & Daily Close Reports', () => {
   let profitEngine: ProfitEngineService;
@@ -41,6 +41,8 @@ describe('Phase 07 — Owner Earnings, Payouts, Liquidity & Daily Close Reports'
     payoutBeneficiary: {
       create: jest.fn().mockImplementation((args) => Promise.resolve(args.data)),
       findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn(),
+      update: jest.fn(),
     },
     ownerPayoutTransaction: {
       create: jest.fn().mockImplementation((args) => Promise.resolve(args.data)),
@@ -212,6 +214,90 @@ describe('Phase 07 — Owner Earnings, Payouts, Liquidity & Daily Close Reports'
       expect(report?.status).toBe(DailyCloseStatus.ADJUSTED);
       expect(report?.adjustments.length).toBeGreaterThanOrEqual(1);
       expect(report?.adjustments[0].reason).toContain('تسوية فارق عمولة');
+    });
+  });
+
+  describe('Beneficiary approval and production fail-closed controls', () => {
+    it('creates a payout beneficiary in pending review without an automatic finance approver', async () => {
+      const created = await ownerEarningsService.createBeneficiary('user-owner-001', {
+        beneficiaryName: 'Unit Test Beneficiary',
+        channelCode: PaymentChannelCode.JAIB,
+        accountNumber: 'TEST-ONLY-NOT-A-RECEIVER',
+        notes: 'Automated test only',
+      } as any);
+
+      expect(created.verificationStatus).toBe(BeneficiaryVerificationStatus.PENDING_REVIEW);
+      expect(created.financeApprovedBy).toBeNull();
+      expect(mockPrismaService.payoutBeneficiary.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            verificationStatus: 'PENDING_REVIEW',
+            financeApprovedBy: null,
+          }),
+        }),
+      );
+    });
+
+    it('persists finance beneficiary approval and prevents self-approval', async () => {
+      const pending = {
+        id: 'ben-pending-test',
+        userId: 'user-owner-001',
+        beneficiaryName: 'Unit Test Beneficiary',
+        channelCode: PaymentChannelCode.JAIB,
+        accountNumber: 'TEST-ONLY-NOT-A-RECEIVER',
+        verificationStatus: 'PENDING_REVIEW',
+        financeApprovedBy: null,
+        notes: null,
+        createdAt: new Date(),
+      };
+      mockPrismaService.payoutBeneficiary.findUnique.mockResolvedValue(pending);
+      mockPrismaService.payoutBeneficiary.update.mockImplementation(({ data }: any) =>
+        Promise.resolve({ ...pending, ...data }),
+      );
+
+      await expect(
+        ownerEarningsService.approveBeneficiary('ben-pending-test', 'user-owner-001', true),
+      ).rejects.toThrow(ForbiddenException);
+
+      const approved = await ownerEarningsService.approveBeneficiary(
+        'ben-pending-test',
+        'finance-reviewer-001',
+        true,
+        'Documents reviewed in unit test',
+      );
+      expect(approved.verificationStatus).toBe(BeneficiaryVerificationStatus.VERIFIED);
+      expect(approved.financeApprovedBy).toBe('finance-reviewer-001');
+      expect(mockPrismaService.payoutBeneficiary.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'ben-pending-test' },
+          data: expect.objectContaining({
+            verificationStatus: 'VERIFIED',
+            financeApprovedBy: 'finance-reviewer-001',
+          }),
+        }),
+      );
+    });
+
+    it('blocks in-memory owner earnings and payout flows in production', async () => {
+      const originalNodeEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        await expect(
+          ownerEarningsService.getEarningsStatement('user-owner-001', CurrencyCode.YER),
+        ).rejects.toThrow(ServiceUnavailableException);
+        await expect(
+          ownerEarningsService.requestOwnerPayout('user-owner-001', {
+            beneficiaryId: 'ben-owner-001',
+            currency: CurrencyCode.YER,
+            amount: 1000,
+            totpCode: '000000',
+            idempotencyKey: 'production-block-test',
+          }),
+        ).rejects.toThrow(ServiceUnavailableException);
+      } finally {
+        if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = originalNodeEnv;
+      }
     });
   });
 
