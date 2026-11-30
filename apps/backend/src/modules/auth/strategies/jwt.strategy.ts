@@ -3,13 +3,22 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { AuthService } from '../auth.service';
 
+function requireJwtStrategySecret(): string {
+  const secret = process.env.JWT_SECRET;
+  const placeholderPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|<[^>]+>/i;
+  if (!secret || secret.trim().length < 32 || placeholderPattern.test(secret)) {
+    throw new Error('FATAL: JWT_SECRET must be a private value of at least 32 characters before the API can start.');
+  }
+  return secret;
+}
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private authService: AuthService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'digital-topup-jwt-access-token-secret-replace-in-production-key-998877',
+      secretOrKey: requireJwtStrategySecret(),
     });
   }
 
