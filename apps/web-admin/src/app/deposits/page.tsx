@@ -56,74 +56,9 @@ interface DepositItem {
 }
 
 export default function AdminDepositsPage() {
-  const [deposits, setDeposits] = useState<DepositItem[]>(process.env.NODE_ENV === 'production' ? [] : [
-    {
-      id: 'dep-seed-001',
-      depositNumber: 'DEP-20261009-0001',
-      userId: 'user-customer-003',
-      walletId: 'w-cust-yer',
-      currency: 'YER',
-      amount: 50000,
-      paymentMethodCode: 'JAIB',
-      referenceNumber: 'REF-JAIB-112233',
-      proofImageUrl: '/images/proofs/sample-receipt-1.png',
-      senderName: 'أحمد محمد الحاشدي',
-      senderPhone: '+967770000003',
-      status: 'CREDITED',
-      reviewNotes: 'تم التحقق من استلام المبلغ وتغذيته في المحفظة بواسطة النظام المحاسبي المزدوج.',
-      ledgerTxId: 'LTX-INIT-YER-001',
-      createdAt: new Date(Date.now() - 86400000).toISOString(),
-      user: {
-        id: 'user-customer-003',
-        fullName: 'أحمد محمد (مستخدم تجريبي)',
-        email: 'customer@gmail.com',
-        phone: '+967770000003',
-      },
-    },
-    {
-      id: 'dep-seed-002',
-      depositNumber: 'DEP-20261009-0002',
-      userId: 'user-customer-003',
-      walletId: 'w-cust-yer',
-      currency: 'YER',
-      amount: 25000,
-      paymentMethodCode: 'JAWALI',
-      referenceNumber: 'REF-JAWALI-998877',
-      proofImageUrl: '/images/proofs/sample-receipt-2.png',
-      senderName: 'أحمد محمد الحاشدي',
-      senderPhone: '+967770000003',
-      status: 'PENDING',
-      createdAt: new Date(Date.now() - 7200000).toISOString(),
-      user: {
-        id: 'user-customer-003',
-        fullName: 'أحمد محمد (مستخدم تجريبي)',
-        email: 'customer@gmail.com',
-        phone: '+967770000003',
-      },
-    },
-    {
-      id: 'dep-seed-003',
-      depositNumber: 'DEP-20261009-0003',
-      userId: 'user-customer-003',
-      walletId: 'w-cust-yer',
-      currency: 'YER',
-      amount: 15000,
-      paymentMethodCode: 'CASH',
-      referenceNumber: 'REF-CASH-445566',
-      proofImageUrl: '/images/proofs/sample-receipt-3.png',
-      senderName: 'أحمد محمد الحاشدي',
-      senderPhone: '+967770000003',
-      status: 'UNDER_REVIEW',
-      reviewNotes: 'جاري مطابقة الحوالة مع كشف حساب بنك سبأ الإسلامي',
-      createdAt: new Date(Date.now() - 14400000).toISOString(),
-      user: {
-        id: 'user-customer-003',
-        fullName: 'أحمد محمد (مستخدم تجريبي)',
-        email: 'customer@gmail.com',
-        phone: '+967770000003',
-      },
-    },
-  ]);
+  // Financial records and payment channels are loaded only from the backend.
+  const [deposits, setDeposits] = useState<DepositItem[]>([]);
+  const [channels, setChannels] = useState<any[]>([]);
 
   const [activeView, setActiveView] = useState<'deposits' | 'channels'>('deposits');
   const [channels, setChannels] = useState<any[]>(process.env.NODE_ENV === 'production' ? [] : [
