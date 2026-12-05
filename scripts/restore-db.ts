@@ -197,7 +197,7 @@ async function main() {
         '--if-exists',
         '--no-owner',
         '--no-acl',
-        '--exit-on-error',
+        '--single-transaction',
         decryptedBackupPath,
       ],
       target.env,

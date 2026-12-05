@@ -363,10 +363,11 @@ describe('Phase 06 — Dynamic Catalog, Package Margins & Dynamic Payment Channe
         financeNotes: 'اعتماد تحديث رقم الحساب التجاري لمؤسسة الشحن',
       });
 
-      // Now the new account is published!
+      // The adapter mutation above is process-memory only. An inactive channel must
+      // remain hidden from customers until a persisted, finance-approved configuration is saved.
       const updatedChannels = await depositsService.getPaymentChannels();
       const updatedJaib = updatedChannels.find((c) => c.code === PaymentChannelCode.JAIB);
-      expect(updatedJaib?.accountNumber).toBe('779998888');
+      expect(updatedJaib).toBeUndefined();
     });
   });
 

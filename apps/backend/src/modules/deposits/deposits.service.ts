@@ -192,6 +192,8 @@ export class DepositsService {
         where: {
           isActive: true,
           verificationStatus: ChannelVerificationStatus.VERIFIED,
+          verifiedByFinanceUserId: { not: null },
+          verifiedAt: { not: null },
           mode: { notIn: [PaymentChannelMode.DISABLED, PaymentChannelMode.BLOCKED_EXTERNAL] },
         },
       });
@@ -209,7 +211,7 @@ export class DepositsService {
           maxAmount: Number(c.maxAmount),
           isActive: c.isActive,
           mode: c.mode as PaymentChannelMode,
-          isVerifiedLegal: c.verificationStatus === ChannelVerificationStatus.VERIFIED,
+          isVerifiedLegal: c.verificationStatus === ChannelVerificationStatus.VERIFIED && !!c.verifiedByFinanceUserId && !!c.verifiedAt,
         }));
       }
       if (process.env.NODE_ENV === 'production') {
@@ -815,6 +817,38 @@ export class DepositsService {
     }
 
     const channelInfo = adapter.getInfo();
+    let approvedReceiverAccount = channelInfo.accountNumber;
+    let mayAutoCredit =
+      channelInfo.isVerifiedLegal === true &&
+      channelInfo.mode === PaymentChannelMode.API &&
+      channelInfo.capabilities?.depositConfirm === true &&
+      !!channelInfo.accountNumber &&
+      channelInfo.accountNumber !== 'NOT_CONFIGURED';
+
+    // Production trusts only a persisted finance-reviewed channel configuration.
+    if (process.env.NODE_ENV === 'production') {
+      const approvedConfig = await this.prisma.paymentChannelConfig.findFirst({
+        where: {
+          code: channelCode,
+          isActive: true,
+          verificationStatus: ChannelVerificationStatus.VERIFIED,
+          verifiedByFinanceUserId: { not: null },
+          verifiedAt: { not: null },
+          mode: PaymentChannelMode.API,
+        },
+      });
+      if (!approvedConfig) {
+        this.logger.warn(`Webhook rejected: no persisted, finance-approved API channel exists for ${channelCode}.`);
+        return {
+          success: false,
+          status: 'REJECTED',
+          message: 'قناة الدفع غير معتمدة مالياً أو غير مفعلة لاستقبال إشعارات API.',
+          discrepancy: 'UNVERIFIED_CHANNEL',
+        };
+      }
+      approvedReceiverAccount = approvedConfig.accountNumber;
+      mayAutoCredit = mayAutoCredit && !!approvedConfig.accountNumber;
+    }
 
     // 1. Channel Availability & Mode Guard
     if (channelInfo.mode === PaymentChannelMode.DISABLED) {
@@ -860,14 +894,14 @@ export class DepositsService {
     }
 
     // 4. Beneficiary Account Check
-    if (payload.beneficiaryAccount && payload.beneficiaryAccount !== channelInfo.accountNumber) {
+    if (payload.beneficiaryAccount && payload.beneficiaryAccount !== approvedReceiverAccount) {
       this.logger.warn(
-        `Beneficiary mismatch on ${channelCode}: expected ${channelInfo.accountNumber}, got ${payload.beneficiaryAccount}`,
+        `Beneficiary mismatch on ${channelCode}: expected ${approvedReceiverAccount}, got ${payload.beneficiaryAccount}`,
       );
       return {
         success: false,
         status: 'REJECTED',
-        message: `حساب المستفيد غير مطابق للحساب الرسمي المعتمد للمنصة (${channelInfo.accountNumber}).`,
+        message: `حساب المستفيد غير مطابق للحساب الرسمي المعتمد للمنصة (${approvedReceiverAccount}).`,
         discrepancy: 'BENEFICIARY_MISMATCH',
       };
     }
@@ -911,6 +945,17 @@ export class DepositsService {
         };
       }
 
+      // A matching amount is not sufficient: the channel must be independently verified and API-enabled.
+      if (!mayAutoCredit) {
+        return {
+          success: false,
+          status: 'MANUAL_REVIEW',
+          depositNumber: existing.depositNumber,
+          message: 'تم استلام الإشعار لكن القناة غير مهيأة للاعتماد الآلي؛ يلزم تدقيق مالي يدوي.',
+          discrepancy: 'CHANNEL_NOT_APPROVED_FOR_AUTO_CREDIT',
+        };
+      }
+
       // SCENARIO C: Exact Match -> Auto-Credit via strict balanced double-entry ledger!
       this.logger.log(`[WebhookAutoCredit] Auto-crediting verified deposit ${existing.depositNumber} via webhook.`);
       const creditResult = await this.approveAndCredit('SYSTEM_WEBHOOK', existing.id, {
@@ -939,16 +984,25 @@ export class DepositsService {
         });
         if (matchedUser) {
           matchedUserId = matchedUser.id;
-          const w = matchedUser.wallets.find((wl) => wl.currency === payload.currency);
-          if (w) targetWalletId = w.id;
+          const wallet = matchedUser.wallets.find((wl) => wl.currency === payload.currency);
+          if (wallet) targetWalletId = wallet.id;
         }
-      } catch {
-        // memory fallback
-        if (payload.senderPhone === '+967770000003') {
-          matchedUserId = 'user-customer-003';
-          targetWalletId = 'w-cust-yer';
+      } catch (error) {
+        if (process.env.NODE_ENV === 'production') {
+          throw new ServiceUnavailableException('تعذر مطابقة صاحب إشعار التحويل مع حساب العميل.');
         }
+        this.logger.warn('Test webhook user lookup unavailable; deposit remains unassigned.');
       }
+    }
+
+    // Never attach an unmatched payment to a hard-coded demo customer or wallet.
+    if (!matchedUserId || !targetWalletId) {
+      return {
+        success: false,
+        status: 'MANUAL_REVIEW',
+        message: 'تعذر مطابقة مرسل التحويل مع محفظة عميل موثقة؛ لم يتم قيد أي رصيد.',
+        discrepancy: 'UNMATCHED_SENDER',
+      };
     }
 
     const now = new Date();
@@ -960,8 +1014,8 @@ export class DepositsService {
     const newDeposit: InMemoryDeposit = {
       id: newId,
       depositNumber,
-      userId: matchedUserId || 'user-customer-003',
-      walletId: targetWalletId || 'w-cust-yer',
+      userId: matchedUserId,
+      walletId: targetWalletId,
       currency: payload.currency,
       amount,
       paymentMethodCode: channelCode,
@@ -988,7 +1042,7 @@ export class DepositsService {
     this.memoryDeposits.set(newId, newDeposit);
 
     // If channel is API/Sandbox with auto-confirm and customer is identified:
-    if (channelInfo.capabilities?.depositConfirm && channelInfo.mode === PaymentChannelMode.API && matchedUserId) {
+    if (mayAutoCredit && matchedUserId && targetWalletId) {
       const creditRes = await this.approveAndCredit('SYSTEM_WEBHOOK', newId, {
         reviewNotes: `اعتماد آلي فوري لإشعار دفع وارد عبر ${channelCode}`,
       });
@@ -1010,9 +1064,22 @@ export class DepositsService {
   }
 
   /**
+   * Channel management mutations are in-memory only today. Until the dual-control
+   * approval and audit trail are persisted, production writes must fail closed.
+   */
+  private assertPersistentChannelManagementAvailable(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'إدارة قنوات الدفع متوقفة في الإنتاج حتى حفظ تغييرات القنوات وموافقات المالية وسجل التدقيق بصورة دائمة.',
+      );
+    }
+  }
+
+  /**
    * Admin: Switch channel mode safely (MANUAL, API, BLOCKED_EXTERNAL, DISABLED)
    */
   switchChannelMode(channelCode: PaymentChannelCode, mode: PaymentChannelMode) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.switchChannelMode(channelCode, mode);
   }
 
@@ -1020,6 +1087,7 @@ export class DepositsService {
    * Admin: Safe failover when network/channel anomaly occurs
    */
   failoverChannel(channelCode: PaymentChannelCode, reason?: string) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.failoverChannel(channelCode, reason);
   }
 
@@ -1027,6 +1095,7 @@ export class DepositsService {
    * Admin: Verify legal status of payment channels
    */
   verifyLegalAccounts() {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.verifyLegalAccounts();
   }
 
@@ -1034,6 +1103,7 @@ export class DepositsService {
    * Admin: Get all channels including pending and unverified
    */
   getAllChannelsForAdmin() {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.getAllChannels();
   }
 
@@ -1041,6 +1111,7 @@ export class DepositsService {
    * Admin: Create a new dynamic payment channel
    */
   createDynamicChannel(dto: CreateDynamicChannelDto) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.createDynamicChannel(dto);
   }
 
@@ -1048,6 +1119,7 @@ export class DepositsService {
    * Admin: Propose account number change (triggers Four-Eyes Principle / Finance Review)
    */
   proposeChannelAccountChange(channelCode: PaymentChannelCode, newAccountNumber: string, feePercentage?: number) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.proposeChannelAccountChange(channelCode, newAccountNumber, feePercentage);
   }
 
@@ -1055,6 +1127,7 @@ export class DepositsService {
    * Finance Manager: Dual Approval for channel account change (AT-15)
    */
   approveChannelFinanceReview(adminUserId: string, channelCode: PaymentChannelCode, dto: ApproveChannelChangeDto) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.approveChannelFinanceReview(adminUserId, channelCode, dto);
   }
 
@@ -1062,6 +1135,7 @@ export class DepositsService {
    * Admin: Emergency Kill Switch for payment channel (AT-24)
    */
   triggerChannelKillSwitch(adminUserId: string, channelCode: PaymentChannelCode, reason: string) {
+    this.assertPersistentChannelManagementAvailable();
     return this.adapterRegistry.triggerChannelKillSwitch(adminUserId, channelCode, reason);
   }
 }

@@ -12,6 +12,13 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
   let authService: AuthService;
   let jwtService: JwtService;
 
+  const TEST_ADMIN_EMAIL = 'admin@unit.test';
+  const TEST_ADMIN_PASSWORD = 'unit-test-only-super-admin-password-2026';
+  const TEST_ADMIN_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+  const TEST_FINANCE_TOTP_SECRET = 'KRSXG5CTMVRXEZLUKRSXEZLUKRSXEZLU';
+  let testAdmin: any;
+  let testFinance: any;
+
   const mockPrismaService = {
     user: {
       findFirst: jest.fn(),
@@ -28,7 +35,47 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     },
   };
 
+  const originalJwtSecret = process.env.JWT_SECRET;
+  const originalJwtRefreshSecret = process.env.JWT_REFRESH_SECRET;
+
   beforeAll(async () => {
+    process.env.JWT_SECRET = 'unit-test-access-secret-2026-never-use-in-production';
+    process.env.JWT_REFRESH_SECRET = 'unit-test-refresh-secret-2026-never-use-in-production';
+    testAdmin = {
+      id: 'unit-test-admin',
+      email: TEST_ADMIN_EMAIL,
+      phone: null,
+      fullName: 'Unit Test Administrator',
+      passwordHash: await bcrypt.hash(TEST_ADMIN_PASSWORD, 10),
+      role: 'SUPER_ADMIN',
+      isVerified: true,
+      isActive: true,
+      isTwoFactorEnabled: true,
+      twoFactorSecret: TEST_ADMIN_TOTP_SECRET,
+      wallets: [],
+    };
+    testFinance = {
+      id: 'unit-test-finance',
+      email: 'finance@unit.test',
+      phone: null,
+      fullName: 'Unit Test Finance',
+      passwordHash: await bcrypt.hash('unit-test-only-finance-password-2026', 10),
+      role: 'FINANCE',
+      isVerified: true,
+      isActive: true,
+      isTwoFactorEnabled: true,
+      twoFactorSecret: TEST_FINANCE_TOTP_SECRET,
+      wallets: [],
+    };
+    const testUsers = [testAdmin, testFinance];
+    mockPrismaService.user.findFirst.mockImplementation(({ where }: any) => {
+      const identifiers = (where?.OR || []).flatMap((condition: any) => Object.values(condition));
+      return Promise.resolve(testUsers.find((user) => identifiers.includes(user.email) || identifiers.includes(user.phone)) || null);
+    });
+    mockPrismaService.user.findUnique.mockImplementation(({ where }: any) =>
+      Promise.resolve(testUsers.find((user) => user.id === where?.id) || null),
+    );
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -44,7 +91,7 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
               if (token === 'expired-token') {
                 return Promise.reject(new Error('jwt expired'));
               }
-              return Promise.resolve({ sub: 'user-admin-001', purpose: 'mfa_pending', role: 'SUPER_ADMIN', jti: 'nonce-1' });
+              return Promise.resolve({ sub: 'unit-test-admin', purpose: 'mfa_pending', role: 'SUPER_ADMIN', jti: 'nonce-1' });
             }),
           },
         },
@@ -52,7 +99,7 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
           provide: RedisIdempotencyStore,
           useValue: {
             createRefreshSession: jest.fn().mockResolvedValue(undefined),
-            getRefreshSession: jest.fn().mockResolvedValue(JSON.stringify({ userId: 'user-admin-001' })),
+            getRefreshSession: jest.fn().mockResolvedValue(JSON.stringify({ userId: 'unit-test-admin' })),
             revokeRefreshSession: jest.fn().mockResolvedValue(undefined),
             revokeUserRefreshSessions: jest.fn().mockResolvedValue(undefined),
           },
@@ -73,12 +120,19 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     jwtService = module.get<JwtService>(JwtService);
   });
 
+  afterAll(() => {
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
+    if (originalJwtRefreshSecret === undefined) delete process.env.JWT_REFRESH_SECRET;
+    else process.env.JWT_REFRESH_SECRET = originalJwtRefreshSecret;
+  });
+
   describe('SG-01: Zero Password Bypass & Pure Bcrypt Verification', () => {
     it('should reject login with wrong password even if it tries legacy variants', async () => {
       // Trying wrong password on admin user
       await expect(
         authService.adminLogin({
-          identifier: 'admin@digitaltopup.com',
+          identifier: TEST_ADMIN_EMAIL,
           password: 'WrongPassword@999',
         }),
       ).rejects.toThrow(UnauthorizedException);
@@ -86,8 +140,8 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
 
     it('should successfully authenticate when correct password matching bcrypt hash is provided', async () => {
       const res = await authService.adminLogin({
-        identifier: 'admin@digitaltopup.com',
-        password: 'Admin@123456',
+        identifier: TEST_ADMIN_EMAIL,
+        password: TEST_ADMIN_PASSWORD,
       });
 
       expect(res.requiresMfa).toBe(true);
@@ -95,24 +149,43 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     });
 
     it('should revoke all active sessions for a user upon request', async () => {
-      const res = await authService.revokeAllSessions('user-admin-001');
+      const res = await authService.revokeAllSessions('unit-test-admin');
       expect(res.success).toBe(true);
       expect(mockPrismaService.session.deleteMany).toHaveBeenCalledWith({
-        where: { userId: 'user-admin-001' },
+        where: { userId: 'unit-test-admin' },
       });
     });
   });
 
   describe('SG-02: Authentic RFC 6238 TOTP, Anti-Replay & Rate Limiting', () => {
+    it('should reject the legacy local MFA bypass when a user has no TOTP secret outside development', async () => {
+      const previousSecret = testAdmin.twoFactorSecret;
+      testAdmin.twoFactorSecret = null;
+      const tempToken = 'mock-jwt-' + JSON.stringify({
+        sub: 'unit-test-admin',
+        purpose: 'mfa_pending',
+        role: 'SUPER_ADMIN',
+        jti: 'test-no-totp-bypass',
+      });
+
+      try {
+        await expect(
+          authService.verifyAdminMfa({ tempToken, code: '123456' }),
+        ).rejects.toThrow('لم يتم إعداد المصادقة الثنائية (MFA)');
+      } finally {
+        testAdmin.twoFactorSecret = previousSecret;
+      }
+    });
+
     it('should reject static MFA code 123456 when user has TOTP secret configured', async () => {
       const tempToken = 'mock-jwt-' + JSON.stringify({
-        sub: 'user-admin-001',
+        sub: 'unit-test-admin',
         purpose: 'mfa_pending',
         role: 'SUPER_ADMIN',
         jti: 'test-nonce-fail',
       });
 
-      // user-admin-001 has twoFactorSecret configured ('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')
+      // testAdmin has a test-only TOTP secret configured (TEST_ADMIN_TOTP_SECRET)
       // Static code '123456' must be rejected
       await expect(
         authService.verifyAdminMfa({
@@ -123,11 +196,11 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     });
 
     it('should accept valid authentic RFC 6238 TOTP code', async () => {
-      const adminSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+      const adminSecret = TEST_ADMIN_TOTP_SECRET;
       const validCode = TotpUtil.generateCode(adminSecret);
 
       const tempToken = 'mock-jwt-' + JSON.stringify({
-        sub: 'user-admin-001',
+        sub: 'unit-test-admin',
         purpose: 'mfa_pending',
         role: 'SUPER_ADMIN',
         jti: 'test-nonce-success-1',
@@ -143,11 +216,11 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     });
 
     it('should enforce Anti-Replay: forbid reusing the same challenge token twice', async () => {
-      const adminSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+      const adminSecret = TEST_ADMIN_TOTP_SECRET;
       const validCode = TotpUtil.generateCode(adminSecret);
 
       const tempToken = 'mock-jwt-' + JSON.stringify({
-        sub: 'user-admin-001',
+        sub: 'unit-test-admin',
         purpose: 'mfa_pending',
         role: 'SUPER_ADMIN',
         jti: 'test-nonce-replay-target',
@@ -170,7 +243,7 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     });
 
     it('should lock out MFA challenge after 3 failed attempts (Brute-Force Protection)', async () => {
-      const targetUser = 'user-finance-002'; // Finance officer
+      const targetUser = 'unit-test-finance'; // Finance officer
       const tempToken = 'mock-jwt-' + JSON.stringify({
         sub: targetUser,
         purpose: 'mfa_pending',
@@ -202,7 +275,7 @@ describe('AuthSecurityGate (SG-01 & SG-02)', () => {
     });
 
     it('should generate valid TOTP setup secret and otpauth URI', async () => {
-      const setup = await authService.setupMfa('user-admin-001');
+      const setup = await authService.setupMfa('unit-test-admin');
       expect(setup.secret).toBeDefined();
       expect(setup.otpAuthUri).toContain('otpauth://totp/');
       expect(setup.otpAuthUri).toContain(setup.secret);

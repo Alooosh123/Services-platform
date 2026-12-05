@@ -247,7 +247,7 @@
     "transactionReference": "REF-JAIB-112233",
     "amount": 50000,
     "currency": "YER",
-    "beneficiaryAccount": "770123456",
+    "beneficiaryAccount": "<VERIFIED_BENEFICIARY_ACCOUNT>",
     "senderPhone": "+967770000003",
     "senderName": "أحمد محمد"
   }

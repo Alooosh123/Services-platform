@@ -52,66 +52,6 @@ interface InMemoryUser {
   }>;
 }
 
-// Initial in-memory mock users seeded for offline resilience (only loaded outside production)
-const SEED_USERS: InMemoryUser[] = [
-  {
-    id: 'user-admin-001',
-    email: 'admin@digitaltopup.com',
-    phone: '+967770000001',
-    fullName: 'Super Administrator',
-    fullNameAr: 'المدير العام للمنصة',
-    // Genuine bcrypt hash of Admin@123456 (salt rounds 10)
-    passwordHash: '$2b$10$en56u0lz9W3eBhBKFBPryeqfQunFN4HWjf5RjyvgYqJFZrDyeUZnu',
-    role: UserRole.SUPER_ADMIN,
-    isVerified: true,
-    isActive: true,
-    isTwoFactorEnabled: true,
-    twoFactorSecret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', // Base32 test secret for TOTP
-    wallets: [
-      { id: 'w-admin-yer', currency: CurrencyCode.YER, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-admin-usd', currency: CurrencyCode.USD, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-admin-sar', currency: CurrencyCode.SAR, balance: 0, lockedBalance: 0, isFrozen: false },
-    ],
-  },
-  {
-    id: 'user-finance-002',
-    email: 'finance@digitaltopup.com',
-    phone: '+967770000002',
-    fullName: 'Chief Financial Officer',
-    fullNameAr: 'مدير العمليات والتدقيق المالي',
-    // Genuine bcrypt hash of Finance@123456
-    passwordHash: '$2b$10$z7P0sJhtwp/vdMokUxapPu/9HDxH.pff3YGJm0/KA.sPwi..L39bK',
-    role: UserRole.FINANCE,
-    isVerified: true,
-    isActive: true,
-    isTwoFactorEnabled: true,
-    twoFactorSecret: 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
-    wallets: [
-      { id: 'w-fin-yer', currency: CurrencyCode.YER, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-fin-usd', currency: CurrencyCode.USD, balance: 0, lockedBalance: 0, isFrozen: false },
-      { id: 'w-fin-sar', currency: CurrencyCode.SAR, balance: 0, lockedBalance: 0, isFrozen: false },
-    ],
-  },
-  {
-    id: 'user-customer-003',
-    email: 'customer@gmail.com',
-    phone: '+967770000003',
-    fullName: 'Ahmed Mohammed (Test Gamer)',
-    fullNameAr: 'أحمد محمد الحاشدي',
-    // Genuine bcrypt hash of Customer@123456
-    passwordHash: '$2b$10$BPZsjlBLkrPkwFaKrH5AiulrUBoYWUHUqb4h6BFz5TCYdsw6J0hvi',
-    role: UserRole.CUSTOMER,
-    isVerified: true,
-    isActive: true,
-    isTwoFactorEnabled: false,
-    wallets: [
-      { id: 'w-cust-yer', currency: CurrencyCode.YER, balance: 50000, lockedBalance: 0, isFrozen: false },
-      { id: 'w-cust-usd', currency: CurrencyCode.USD, balance: 100, lockedBalance: 0, isFrozen: false },
-      { id: 'w-cust-sar', currency: CurrencyCode.SAR, balance: 200, lockedBalance: 0, isFrozen: false },
-    ],
-  },
-];
-
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -131,30 +71,18 @@ export class AuthService {
     private jwtService: JwtService,
     private redisStore: RedisIdempotencyStore,
     private encryptionService: EncryptionService,
-  ) {
-    // Only load fallback memory seeds in non-production environments
-    if (process.env.NODE_ENV !== 'production') {
-      for (const u of SEED_USERS) {
-        this.memoryUsers.set(u.id, u);
-      }
-    }
-  }
+  ) {}
 
   /**
    * Retrieves JWT secret with strict production validation.
    */
   private getJwtSecret(): string {
     const secret = process.env.JWT_SECRET;
-    const defaultPlaceholder = 'digital-topup-jwt-access-token-secret-replace-in-production-key-998877';
-
-    if (process.env.NODE_ENV === 'production') {
-      if (!secret || secret === defaultPlaceholder || secret.trim().length < 32) {
-        throw new Error('FATAL: A strong JWT_SECRET (>= 32 chars) must be configured in production environment.');
-      }
-      return secret;
+    const placeholderPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|<[^>]+>/i;
+    if (!secret || secret.trim().length < 32 || placeholderPattern.test(secret)) {
+      throw new Error('FATAL: Configure a private JWT_SECRET of at least 32 characters in every environment.');
     }
-
-    return secret || defaultPlaceholder;
+    return secret;
   }
 
   /**
@@ -162,16 +90,11 @@ export class AuthService {
    */
   private getJwtRefreshSecret(): string {
     const secret = process.env.JWT_REFRESH_SECRET;
-    const defaultPlaceholder = 'digital-topup-jwt-refresh-token-secret-replace-in-production-key-112233';
-
-    if (process.env.NODE_ENV === 'production') {
-      if (!secret || secret === defaultPlaceholder || secret.trim().length < 32) {
-        throw new Error('FATAL: A strong JWT_REFRESH_SECRET (>= 32 chars) must be configured in production environment.');
-      }
-      return secret;
+    const placeholderPattern = /replace[-_ ]?with|change[-_ ]?me|your[-_ ]|vault|example|placeholder|<[^>]+>/i;
+    if (!secret || secret.trim().length < 32 || placeholderPattern.test(secret)) {
+      throw new Error('FATAL: Configure a private JWT_REFRESH_SECRET of at least 32 characters in every environment.');
     }
-
-    return secret || defaultPlaceholder;
+    return secret;
   }
 
   async register(dto: RegisterDto) {
@@ -444,23 +367,20 @@ export class AuthService {
     }
 
     const isProduction = process.env.NODE_ENV === 'production';
-    const disableBypass = process.env.DISABLE_MFA_BYPASS === 'true';
+    const allowLocalMfaBypass =
+      process.env.NODE_ENV === 'development' && process.env.ALLOW_LOCAL_MFA_BYPASS === 'true';
     let isTotpValid = false;
 
-    // Check TOTP if user has a configured secret
+    // Check TOTP if the user has a configured secret.
     const totpSecret = this.decryptStoredSecret(user.twoFactorSecret);
     if (totpSecret) {
       isTotpValid = TotpUtil.verifyCode(dto.code, totpSecret);
     } else {
-      // In production or when bypass is disabled, users MUST have configured TOTP
-      if (isProduction || disableBypass) {
+      // A fixed code is permitted only with an explicit opt-in on an isolated local development instance.
+      if (isProduction || !allowLocalMfaBypass) {
         throw new ForbiddenException('لم يتم إعداد المصادقة الثنائية (MFA) لهذا الحساب بعد. يرجى التواصل مع الإدارة العليا.');
       }
-
-      // Legacy fallback in isolated local dev ONLY (strictly blocked in production/test with DISABLE_MFA_BYPASS)
-      if (dto.code === '123456') {
-        isTotpValid = true;
-      }
+      isTotpValid = dto.code === '123456';
     }
 
     if (!isTotpValid) {

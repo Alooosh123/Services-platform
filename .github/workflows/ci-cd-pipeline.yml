@@ -66,6 +66,10 @@ jobs:
       JWT_SECRET: "test-jwt-access-token-secret-for-ci-pipeline-minimum-32-chars-long"
       JWT_REFRESH_SECRET: "test-jwt-refresh-token-secret-for-ci-pipeline-minimum-32-chars-long"
       NODE_ENV: test
+      SEED_SUPER_ADMIN_EMAIL: admin@ci.invalid
+      SEED_SUPER_ADMIN_PASSWORD: ci-super-admin-seed-5f2c9e7a4b8d6c1f
+      SEED_FINANCE_PASSWORD: ci-finance-seed-8a4d1f6c2b9e5a73
+      SEED_CUSTOMER_PASSWORD: ci-customer-seed-3d7b9f1a6c4e8b25
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -82,8 +86,8 @@ jobs:
         run: npm run db:generate
       - name: Build database workspace
         run: npm run build --workspace=packages/database
-      - name: Push Test Schema
-        run: npx prisma db push --schema=packages/database/prisma/schema.prisma
+      - name: Apply release migrations before seeding
+        run: npm run db:migrate:deploy
       - name: Seed Test Database
         run: npm run db:seed
       - name: Run Backend Unit & Security Test Suites (100% Pass Required)

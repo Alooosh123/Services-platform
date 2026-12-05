@@ -547,7 +547,7 @@ model PaymentChannelConfig {
   minAmount               Decimal                   @default(1.0000) @db.Decimal(18, 4)
   maxAmount               Decimal                   @default(10000000.0000) @db.Decimal(18, 4)
   mode                    PaymentChannelMode        @default(MANUAL)
-  verificationStatus      ChannelVerificationStatus @default(VERIFIED)
+  verificationStatus      ChannelVerificationStatus @default(PENDING_REVIEW)
   verifiedByFinanceUserId String?
   verifiedAt              DateTime?
   financeApprovalRequired Boolean                   @default(false)
@@ -556,7 +556,7 @@ model PaymentChannelConfig {
   pendingFeePercentage    Decimal?                  @db.Decimal(6, 4)
   killSwitchReason        String?
   killSwitchAt            DateTime?
-  isActive                Boolean                   @default(true)
+  isActive                Boolean                   @default(false)
   createdAt               DateTime                  @default(now())
   updatedAt               DateTime                  @updatedAt
 
@@ -960,6 +960,7 @@ model Order {
 
   @@index([userId, status])
   @@index([orderNumber])
+  @@index([agentParentUserId])
   @@map("orders")
 }
 
@@ -1250,7 +1251,7 @@ model PayoutBeneficiary {
   beneficiaryName    String
   channelCode        PaymentChannelCode
   accountNumber      String
-  verificationStatus String             @default("VERIFIED") // VERIFIED, PENDING_REVIEW, REJECTED
+  verificationStatus String             @default("PENDING_REVIEW") // VERIFIED, PENDING_REVIEW, REJECTED
   financeApprovedBy  String?
   notes              String?
   createdAt          DateTime           @default(now())

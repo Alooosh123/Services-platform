@@ -17,6 +17,7 @@ import {
   PaymentChannelCode,
   PayoutStatus,
 } from '@digital-topup/shared';
+import { BadRequestException } from '@nestjs/common';
 
 describe('Phase 05 — AT-18: Outbound Payouts, Failure & Unknown Safety', () => {
   let payoutsService: PayoutsService;
@@ -80,9 +81,9 @@ describe('Phase 05 — AT-18: Outbound Payouts, Failure & Unknown Safety', () =>
       const payload = {
         currency: CurrencyCode.YER,
         amount: 25000,
-        channelCode: PaymentChannelCode.JAIB,
-        destinationAccount: '770123456',
-        beneficiaryName: 'أحمد محمد الحاشدي',
+        channelCode: PaymentChannelCode.WALLET,
+        destinationAccount: 'TEST-ONLY-SANDBOX-ACC',
+        beneficiaryName: 'Automated Test Beneficiary',
         idempotencyKey: 'IDEMP-PO-KEY-101',
       };
 
@@ -99,46 +100,33 @@ describe('Phase 05 — AT-18: Outbound Payouts, Failure & Unknown Safety', () =>
   });
 
   describe('AT-18 / P05: BLOCKED_EXTERNAL for Yemeni Bank Channels', () => {
-    it('safely marks outbound auto-payout as BLOCKED_EXTERNAL for channels without automated B2B API', async () => {
-      const req = await payoutsService.createPayoutRequest('user-customer-003', {
-        currency: CurrencyCode.YER,
-        amount: 15000,
-        channelCode: PaymentChannelCode.JAIB,
-        destinationAccount: '770123456',
-        beneficiaryName: 'أحمد محمد الحاشدي',
-        idempotencyKey: 'IDEMP-PO-BLOCKED-01',
-      });
-
-      await payoutsService.approvePayout('user-finance-002', req.payout.id);
-
-      const dispatchResult = await payoutsService.dispatchPayout('user-finance-002', req.payout.id);
-
-      expect(dispatchResult.success).toBe(false);
-      expect(dispatchResult.message).toContain('BLOCKED_EXTERNAL');
-      expect(dispatchResult.message).toContain('التحويل الآلي المباشر عبر JAIB محجوب خارجياً');
+    it('rejects outbound payouts to an unverified inactive Yemeni wallet before creating a request', async () => {
+      await expect(
+        payoutsService.createPayoutRequest('user-customer-003', {
+          currency: CurrencyCode.YER,
+          amount: 15000,
+          channelCode: PaymentChannelCode.JAIB,
+          destinationAccount: 'TEST-ONLY-NOT-A-RECEIVER',
+          beneficiaryName: 'Automated Test Beneficiary',
+          idempotencyKey: 'IDEMP-PO-BLOCKED-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockLedgerService.holdWalletBalance).not.toHaveBeenCalled();
     });
 
-    it('allows finance officer to confirm manual bank transfer with official bank slip (Manual SOP)', async () => {
-      const req = await payoutsService.createPayoutRequest('user-customer-003', {
-        currency: CurrencyCode.YER,
-        amount: 15000,
-        channelCode: PaymentChannelCode.JAIB,
-        destinationAccount: '770123456',
-        beneficiaryName: 'أحمد محمد الحاشدي',
-        idempotencyKey: 'IDEMP-PO-MANUAL-01',
-      });
-
-      const confirmResult = await payoutsService.confirmManualPayout(
-        'user-finance-002',
-        req.payout.id,
-        'CAC-SLIP-776655',
-        'تم التحويل اليدوي ومطابقة إشعار البنك',
-      );
-
-      expect(confirmResult.success).toBe(true);
-      expect(confirmResult.payout.status).toBe(PayoutStatus.CONFIRMED);
-      expect(confirmResult.payout.externalReference).toBe('CAC-SLIP-776655');
-      expect(mockLedgerService.recordPayoutSettlement).toHaveBeenCalledTimes(1);
+    it('does not allow a manual transfer to use an unverified wallet receiver account', async () => {
+      await expect(
+        payoutsService.createPayoutRequest('user-customer-003', {
+          currency: CurrencyCode.YER,
+          amount: 15000,
+          channelCode: PaymentChannelCode.JAIB,
+          destinationAccount: 'TEST-ONLY-NOT-A-RECEIVER',
+          beneficiaryName: 'Automated Test Beneficiary',
+          idempotencyKey: 'IDEMP-PO-MANUAL-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockLedgerService.holdWalletBalance).not.toHaveBeenCalled();
+      expect(mockLedgerService.recordPayoutSettlement).not.toHaveBeenCalled();
     });
   });
 
