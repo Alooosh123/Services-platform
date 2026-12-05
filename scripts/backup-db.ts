@@ -215,7 +215,6 @@ async function main() {
       fs.promises.rm(temporaryPath, { force: true }),
       fs.promises.rm(temporaryChecksumPath, { force: true }),
       ...(backupPublished && !checksumPublished ? [fs.promises.rm(filePath, { force: true })] : []),
-      ...(checksumPublished ? [fs.promises.rm(checksumPath, { force: true })] : []),
     ]);
     throw error;
   }

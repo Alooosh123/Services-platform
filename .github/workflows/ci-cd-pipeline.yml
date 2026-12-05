@@ -86,8 +86,8 @@ jobs:
         run: npm run db:generate
       - name: Build database workspace
         run: npm run build --workspace=packages/database
-      - name: Push Test Schema
-        run: npx prisma db push --schema=packages/database/prisma/schema.prisma
+      - name: Apply release migrations before seeding
+        run: npm run db:migrate:deploy
       - name: Seed Test Database
         run: npm run db:seed
       - name: Run Backend Unit & Security Test Suites (100% Pass Required)

@@ -960,6 +960,7 @@ model Order {
 
   @@index([userId, status])
   @@index([orderNumber])
+  @@index([agentParentUserId])
   @@map("orders")
 }
 
