@@ -24,6 +24,7 @@ RUN apk add --no-cache openssl libstdc++
 
 WORKDIR /app
 ENV NODE_ENV=production
+COPY scripts/render-preflight.mjs ./scripts/render-preflight.mjs
 
 COPY package*.json ./
 COPY packages/ ./packages/
