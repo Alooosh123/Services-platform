@@ -7,6 +7,10 @@ export BACKUP_DIR BACKUP_ENCRYPTION_KEY
 BACKUP_DIR=$(mktemp -d)
 trap 'rm -rf -- "$BACKUP_DIR"' EXIT
 BACKUP_ENCRYPTION_KEY=$(openssl rand -hex 32)
+# Use the same major version as the ephemeral PostgreSQL service.
+export PATH="/usr/lib/postgresql/16/bin:$PATH"
+pg_dump --version | grep -F "PostgreSQL) 16."
+pg_restore --version | grep -F "PostgreSQL) 16."
 target=services_platform_restore_test
 createdb "$target"
 export RESTORE_DATABASE_URL="${DATABASE_URL/services_platform_smoke/$target}"
