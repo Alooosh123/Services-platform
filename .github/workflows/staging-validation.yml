@@ -134,7 +134,7 @@ jobs:
 
   backend-runtime-smoke:
     name: Backend runtime with ephemeral PostgreSQL and Redis
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
       postgres:
@@ -206,6 +206,8 @@ jobs:
         run: npm run build --workspace=apps/backend
 
       - name: Start Backend and verify live, ready, and health probes
+        env:
+          CORS_ORIGIN: https://customer.test,https://admin.test,https://saas.test
         shell: bash
         run: |
           set -euo pipefail
@@ -261,3 +263,14 @@ jobs:
           fi
           node -e "const h=require('/tmp/health-detailed.json'); if(!h.services || h.services.database.status !== 'HEALTHY' || h.services.redis.status !== 'HEALTHY') process.exit(1)"
           echo "PASS GET /api/health (database and Redis healthy)"
+
+          node --test scripts/check-staging-cors.test.mjs
+          node scripts/check-staging-cors.mjs
+
+      - name: Verify encrypted recovery and ledger diagnostics on disposable databases
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/pg_restore ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          bash scripts/ci-recovery-drill.sh
