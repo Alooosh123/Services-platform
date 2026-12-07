@@ -173,6 +173,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -274,3 +276,8 @@ jobs:
             sudo apt-get install -y postgresql-client-16
           fi
           bash scripts/ci-recovery-drill.sh
+
+      - name: Switch backend images on the migrated disposable database
+        env:
+          CORS_ORIGIN: https://customer.test,https://admin.test,https://saas.test
+        run: bash scripts/ci-rollback-drill.sh
