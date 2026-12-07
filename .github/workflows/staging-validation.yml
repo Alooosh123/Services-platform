@@ -134,7 +134,7 @@ jobs:
 
   backend-runtime-smoke:
     name: Backend runtime with ephemeral PostgreSQL and Redis
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
       postgres:
