@@ -35,6 +35,9 @@ jobs:
           node-version: 24.22.1
           cache: npm
 
+      - name: Test Render configuration checks
+        run: node --test scripts/render-preflight.test.mjs
+
       - name: Install locked dependencies
         run: npm ci
 
